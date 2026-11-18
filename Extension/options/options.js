@@ -32,12 +32,12 @@ function save_options(event) {
 function renderOptions() {
   var labelEl;
   ext_api.storage.local.get({
-    sites: {},
+    sites: null,
     sites_updated: {},
     sites_custom: {},
     sites_excluded: []
   }, function (items) {
-    var sites = items.sites;
+    var sites = items.sites === null ? defaultSiteSettings() : restoreLegacySiteTitles(items.sites);
     var sites_updated = filterObject(items.sites_updated, function (val, key) {
       return !val.nofix
     });
@@ -119,7 +119,6 @@ function renderOptions() {
     labelEl = document.createElement('label');
     labelEl.appendChild(document.createTextNode(sites_excluded.join()));
     sitesEl.appendChild(labelEl);
-    save_options();
   });
 }
 

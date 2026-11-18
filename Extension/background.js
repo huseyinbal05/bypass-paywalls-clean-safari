@@ -183,11 +183,6 @@ var updatedSites_new = [];
 var updatedSites_domains_new = [];
 var excludedSites = [];
 
-function defaultSiteSettings() {
-  return filterObject(defaultSites, site => site.domain && !site.domain.match(/^(###$|#options_(disable|optin)_)/),
-    (site, title) => [title, site.domain]);
-}
-
 const upstreamOrigin = 'https://gitflic.ru/*';
 const upstreamFeed = 'https://gitflic.ru/project/magnolia1234/bpc_updates/blob/raw?file=';
 const updateInterval = 3 * 60 * 60 * 1000;
@@ -1036,8 +1031,8 @@ ext_api.storage.local.get({
   optIn: false,
   optInFetch: false
 }, function (items) {
-  var sites = items.sites ?? defaultSiteSettings();
-  if (items.sites === null)
+  var sites = items.sites === null ? defaultSiteSettings() : restoreLegacySiteTitles(items.sites);
+  if (sites !== items.sites)
     ext_api.storage.local.set({sites});
   optionSites = sites;
   var sites_default = items.sites_default;

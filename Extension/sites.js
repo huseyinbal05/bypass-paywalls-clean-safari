@@ -3790,3 +3790,25 @@ var nofix_sites_obj = {
   'com_other': ['abplive.com', 'africa-confidential.com', 'americanscientist.org', 'arkansasonline.com', 'asiatimes.com', 'aviationweek.com', 'barrons.com', 'bgov.com', 'bisnis.com', 'bloombergadria.com', 'bloomberglaw.com', 'bloombergtax.com', 'bmj.com', 'bnef.com', 'breakingviews.com', 'breitbart.com', 'businesslive.co.za', 'cambiocolombia.com', 'catalyst-journal.com', 'chegg.com', 'consumerreports.org', 'cookpolitical.com', 'costar.com', 'coursehero.com', 'crunchbase.com', 'dailywire.com', 'dealstreetasia.com', 'digitimes.com', 'digitimes.com.tw', 'eenews.net', 'eliteprospects.com', 'elnuevodia.com', 'euobserver.com', 'euractiv.com', 'finance.si', 'gameinformer.com', 'gazeteoksijen.com', 'geopoliticalfutures.com', 'hbrarabic.com', 'hedgehogreview.com', 'ideas.tikvah.org', 'ifre.com', 'iltalehti.fi', 'investing.com', 'jacobin.com', 'janes.com', 'jazziz.com', 'law360.ca', 'law360.com', 'libertiesjournal.com', 'lorientlejour.com', 'malaysiakini.com', 'micromega.net', 'mlex.com', 'mnimarkets.com', 'moodys.com', 'morningstar.com', 'motorsport.com', 'nationaljournal.com', 'nejm.org', 'news24.com', 'newsmax.com', 'newspapers.com', 'nexos.com.mx', 'ngalarabiya.com', 'note.com', 'nplusonemag.com', 'on3.com', 'pagina12.com.ar', 'patreon.com', 'penews.com', 'pff.com', 'piratewires.com', 'playboy.com', 'politicopro.com', 'pressreader.com', 'reason.com', 'rtings.com', 'sciencedirect.com', 'seekingalpha.com', 'sifted.eu', 'spacenews.com', 'springer.com', 'statista.com', 'storm.mg', 'streetinsider.com', 'studocu.com', 'substack.com', 'tabletmag.com', 'taxjournal.com', 'tempo.co', 'theinformation.com', 'thejakartapost.com', 'thelancet.com', 'theparisreview.org', 'thestar.com.my', 'tipranks.com', 'tradingview.com', 'valueresearchonline.com', 'van-magazine.com', 'voguescandinavia.com', 'worldpoliticsreview.com', 'zaobao.com.sg', 'zerohedge.com']
 };
 var nofix_sites = Object.values(nofix_sites_obj).flat().concat(custom_flex_nofix_domains);
+
+function defaultSiteSettings() {
+  return Object.fromEntries(Object.entries(defaultSites)
+    .filter(([, site]) => site.domain && !/^(###$|#options_(disable|optin)_)/.test(site.domain))
+    .map(([title, site]) => [title, site.domain]));
+}
+
+function restoreLegacySiteTitles(sites) {
+  // Older Safari builds loaded this file as Windows-1252 in the generated background page.
+  const encoder = new TextEncoder();
+  const legacyDecoder = new TextDecoder('windows-1252');
+  let restored;
+  for (const [title, {domain}] of Object.entries(defaultSites)) {
+    const legacyTitle = legacyDecoder.decode(encoder.encode(title));
+    if (legacyTitle === title || !Object.hasOwn(sites, legacyTitle) || sites[legacyTitle] !== domain)
+      continue;
+    restored ??= {...sites};
+    delete restored[legacyTitle];
+    restored[title] ??= domain;
+  }
+  return restored ?? sites;
+}

@@ -1,10 +1,6 @@
 {
   "background": {
-    "scripts": [
-      "sites.js",
-      "lib/safari-rule-translator.js",
-      "background.js"
-    ]
+    "page": "background.html"
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"
