@@ -317,6 +317,7 @@ async function applySiteConfiguration(sites, rules, changes) {
     await ext_api.storage.local.set(changes);
     optionSites = sites;
     committed = true;
+    await syncEarlySiteScript();
     return {ok: true};
   } finally {
     if (!committed) {
@@ -1074,6 +1075,12 @@ function updateSiteSelection(sites) {
   rule_excluded_base_domains = disabledSites.filter(domain => !domain.match(/(^###|_)/) && !gpw_domains.includes(domain));
 }
 
+async function applySavedSiteRules(sites) {
+  updateSiteSelection(sites);
+  await set_rules(sites, updatedSites, customSites);
+  await syncEarlySiteScript();
+}
+
 // Load saved preferences before handling rule changes requested by the UI.
 const siteSettingsReady = ext_api.storage.local.get({
   sites: null,
@@ -1140,8 +1147,7 @@ const siteSettingsReady = ext_api.storage.local.get({
 
   if (Object.keys(changes).length)
     await ext_api.storage.local.set(changes);
-  updateSiteSelection(sites);
-  await set_rules(sites, updatedSites, customSites);
+  await applySavedSiteRules(sites);
   return {sites, items};
 });
 
@@ -1164,8 +1170,7 @@ ext_api.storage.onChanged.addListener(function (changes, namespace) {
         if (titles.length === Object.keys(optionSites).length && titles.every(title => optionSites[title] === sites[title]))
           return;
         optionSites = sites;
-        updateSiteSelection(sites);
-        await set_rules(sites, updatedSites, customSites);
+        await applySavedSiteRules(sites);
       });
     }
     if (key === 'sites_custom') {
@@ -1190,16 +1195,14 @@ ext_api.storage.onChanged.addListener(function (changes, namespace) {
         if (added.length || removed.length)
           await ext_api.storage.local.set({sites});
         optionSites = sites;
-        updateSiteSelection(sites);
-        await set_rules(sites, updatedSites, customSites);
+        await applySavedSiteRules(sites);
       });
     }
     if (key === 'sites_excluded') {
       queueSiteRuleUpdate(async () => {
         const {sites_excluded: saved} = await ext_api.storage.local.get({sites_excluded: []});
         excludedSites = saved;
-        updateSiteSelection(optionSites);
-        await set_rules(optionSites, updatedSites, customSites);
+        await applySavedSiteRules(optionSites);
       });
     }
     if (key === 'optIn') {
@@ -1462,33 +1465,56 @@ function disableJavascriptInline() {
     }
   }
 
-  var set_var_sites = ['automobilwoche.de', 'journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr', 'nzherald.co.nz'];
-  function runOnTab_once_var(tab) {
-    let tabId = tab.id;
-    let url = tab.url;
-    let domain = matchUrlDomain(set_var_sites, url);
-    // load contentScript_once_var.js to set variables for site
-    if (domain && enabledSites.includes(domain)) {
-      if (ext_manifest_version === 2) {
-        ext_api.tabs.executeScript(tabId, {
-          file: 'contentScript_once_var.js',
-          runAt: 'document_start'
-        }, function (res) {
-          if (ext_api.runtime.lastError || res[0]) {
-            return;
-          }
-        });
-      } else if (ext_manifest_version === 3) {
-        ext_api.scripting.executeScript({
-          target: {
-            tabId: tabId
-          },
-          files: ["contentScript_once_var.js"],
-          world: "MAIN"
-        }).catch(err => false);
+const earlySiteScriptId = 'early-site-script';
+const earlySiteScriptFile = 'contentScript_once_var.js';
+const earlySiteDomains = ['automobilwoche.de', 'journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr', 'nzherald.co.nz'];
+let earlyScriptMatches;
+
+async function syncEarlySiteScript() {
+  const domains = earlySiteDomains.filter(domain =>
+    enabledSites.includes(domain) && !matchDomain(excludedSites, domain));
+  const pattern = domain => '*://*.' + domain + '/*';
+  const matches = domains.map(pattern);
+  const excludeMatches = excludedSites.filter(domain => matchDomain(domains, domain)).map(pattern);
+  const scripting = ext_api.scripting;
+  try {
+    const [current] = await scripting.getRegisteredContentScripts({ids: [earlySiteScriptId]});
+    earlyScriptMatches = current?.matches ?? [];
+    if (current && !matches.length) {
+      await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
+    } else if (!current && matches.length) {
+      await scripting.registerContentScripts([{
+        id: earlySiteScriptId, matches, excludeMatches, js: [earlySiteScriptFile],
+        runAt: 'document_start', world: 'MAIN', persistAcrossSessions: true
+      }]);
+    } else if (current && (current.matches.join() !== matches.join() ||
+                           (current.excludeMatches ?? []).join() !== excludeMatches.join())) {
+      await scripting.updateContentScripts([{id: earlySiteScriptId, matches, excludeMatches}]);
+    }
+    earlyScriptMatches = matches;
+  } catch (error) {
+    console.warn('Could not register the early Safari site script:', error);
+    if (earlyScriptMatches?.length) {
+      try {
+        await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
+        earlyScriptMatches = [];
+      } catch (unregisterError) {
+        console.warn('Could not clear the previous early Safari site script:', unregisterError);
       }
     }
+    earlyScriptMatches ??= [];
   }
+}
+
+function runEarlySiteScriptFallback(tab) {
+  const domain = matchUrlDomain(earlySiteDomains, tab.url);
+  if (earlyScriptMatches && domain && enabledSites.includes(domain) && isSiteEnabled(tab) &&
+      !earlyScriptMatches.includes('*://*.' + domain + '/*')) {
+    ext_api.scripting.executeScript({
+      target: {tabId: tab.id}, files: [earlySiteScriptFile], world: 'MAIN'
+    }).catch(() => {});
+  }
+}
 
 var runOnTab_sites = [];
 ext_api.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
@@ -1503,7 +1529,7 @@ ext_api.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
         runOnTab_once(tab);
       }, timeout);
     }
-    runOnTab_once_var(tab);
+    runEarlySiteScriptFallback(tab);
   }
 });
 
@@ -1975,10 +2001,6 @@ ext_api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
                 let exception_rule = rules.exception.filter(x => custom_domain === x.domain || (typeof x.domain !== 'string' && x.domain.includes(custom_domain)));
                 if (exception_rule.length)
                   rules = exception_rule[0];
-              }
-              if ([].includes(group)) {
-                if (!set_var_sites.includes(custom_domain))
-                  set_var_sites.push(custom_domain);
               }
             } else
               rules = Object.values(customSites).find(x => x.domain === group);
