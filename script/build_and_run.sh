@@ -25,7 +25,7 @@ xcrun safari-web-extension-packager \
 xcodebuild -quiet -project "$scratch/$app_name/$app_name.xcodeproj" \
   -scheme "$app_name" -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath "$scratch/DerivedData" \
-  CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CURRENT_PROJECT_VERSION=5 build
+  CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CURRENT_PROJECT_VERSION=6 build
 
 product="$scratch/DerivedData/Build/Products/Debug/$app_name.app"
 /usr/bin/codesign --verify --deep --strict "$product"
