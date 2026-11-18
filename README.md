@@ -13,7 +13,15 @@ Safari removes temporary extensions after 24 hours or when it quits. [Apple’s 
 
 ## Build the macOS app
 
-With Xcode installed, run `./script/build_and_run.sh --build-only`. The script uses Apple's Safari Web Extension Packager and creates `build/Bypass Paywalls Clean for Safari.zip`. Expand it locally, then open the app. In Safari, turn on **Settings → Developer → Allow unsigned extensions**, then enable the extension under **Settings → Extensions**. Safari may require you to re-enable unsigned extensions after a restart. Run `./script/build_and_run.sh` to build and launch a local copy directly. [Apple’s packaging guide](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari)
+With Xcode installed, run `./script/build_and_run.sh --build-only`. The script uses Apple's Safari Web Extension Packager and creates `build/Bypass Paywalls Clean for Safari.zip`. Expand it locally, then open the app. Run `./script/build_and_run.sh` to build and launch a local copy directly. Enable the extension under **Safari → Settings → Extensions**. For the default ad-hoc build, first turn on **Settings → Developer → Allow unsigned extensions**. Safari may require you to re-enable that setting after a restart. [Apple’s packaging guide](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari)
+
+To build with an Apple Development certificate already in your keychain, run `security find-identity -v -p codesigning` and use the 40-character hash for your Apple Development identity:
+
+```sh
+BPC_SIGNING_IDENTITY='<Apple Development identity hash>' ./script/build_and_run.sh --build-only
+```
+
+Safari can load the development-signed build with **Allow unsigned extensions** turned off. When switching from an ad-hoc build, enable the signed entry in Safari and review any website access prompts. [Apple’s guide to running Safari web extensions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension)
 
 ## Compare with a standalone userscript
 

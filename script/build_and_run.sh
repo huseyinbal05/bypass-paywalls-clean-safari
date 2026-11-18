@@ -28,6 +28,17 @@ xcodebuild -quiet -project "$scratch/$app_name/$app_name.xcodeproj" \
   CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CURRENT_PROJECT_VERSION=6 build
 
 product="$scratch/DerivedData/Build/Products/Debug/$app_name.app"
+if [[ -n "${BPC_SIGNING_IDENTITY:-}" ]]; then
+  while IFS= read -r -d '' dylib; do
+    /usr/bin/codesign --force --timestamp=none --sign "$BPC_SIGNING_IDENTITY" "$dylib"
+  done < <(find "$product/Contents" -type f -name '*.dylib' -print0)
+
+  extension="$product/Contents/PlugIns/$app_name Extension.appex"
+  for bundle in "$extension" "$product"; do
+    /usr/bin/codesign --force --timestamp=none --sign "$BPC_SIGNING_IDENTITY" \
+      --preserve-metadata=entitlements "$bundle"
+  done
+fi
 /usr/bin/codesign --verify --deep --strict "$product"
 /usr/bin/ditto -c -k --keepParent --norsrc --noextattr --noqtn "$product" "$scratch/$app_name.zip"
 mv -f "$scratch/$app_name.zip" "$archive"
