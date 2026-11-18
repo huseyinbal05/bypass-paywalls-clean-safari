@@ -6,14 +6,14 @@ const {runInNewContext} = require('node:vm');
 
 const translator = runInNewContext(
   readFileSync(join(__dirname, '../Extension/lib/safari-rule-translator.js'), 'utf8') +
-  '\n({splitSafariRegexAlternatives, prepareSafariSessionRules, safariSourceRuleId})'
+  '\n({rewriteSafariRegex, prepareSafariSessionRules, safariSourceRuleId})'
 );
-const {splitSafariRegexAlternatives, prepareSafariSessionRules, safariSourceRuleId} = translator;
+const {rewriteSafariRegex, prepareSafariSessionRules, safariSourceRuleId} = translator;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 test('expands nested alternatives while retaining URL anchors and scope', () => {
   const regex = String.raw`^https://cdn\.example\.test/(alpha|(?:beta|gamma))/(v1|v2)\.js$`;
-  const equivalents = splitSafariRegexAlternatives(regex);
+  const equivalents = rewriteSafariRegex(regex);
   assert.equal(equivalents.length, 6);
   const original = new RegExp(regex, 'i');
   const rewritten = equivalents.map(pattern => new RegExp(pattern, 'i'));
@@ -27,7 +27,7 @@ test('expands nested alternatives while retaining URL anchors and scope', () => 
 
 test('keeps escaped pipes and character-class pipes literal', () => {
   const regex = String.raw`^x\|([a|b]|c[\]])$`;
-  assert.deepEqual(plain(splitSafariRegexAlternatives(regex)), [
+  assert.deepEqual(plain(rewriteSafariRegex(regex)), [
     String.raw`^x\|([a|b])$`, String.raw`^x\|(c[\]])$`
   ]);
 });
@@ -42,7 +42,35 @@ test('leaves quantified alternatives, backreferences, assertions, and ambiguous 
     '(a|b',
     '(a|b|c)(d|e|f)(g|h|i)',
   ])
-    assert.equal(splitSafariRegexAlternatives(pattern).length, 0, pattern);
+    assert.equal(rewriteSafariRegex(pattern).length, 0, pattern);
+});
+
+test('replaces shorthand classes and bounded repetitions with equivalent matches', () => {
+  const cases = [
+    [String.raw`^[-\w]+/\d{4}$`, ['A-_9/2026', 'Café/2026', 'A/123', 'A/12345', 'A/abcd']],
+    [String.raw`^(\w+-){3,}$`, ['a-B-c-', 'a-b-c-d-', 'A-b-', 'a-b-c', 'a-b-c-!']],
+    [String.raw`^[a-z]{1}\d{2,3}?/[\w-]+$`, ['a12/_word-', 'a123/z', 'a1/x', 'a1234/x', 'aa12/x']],
+    [String.raw`^\\d\d{2}$`, [String.raw`\d12`, String.raw`\ddd`, 'd12', '123']],
+  ];
+  for (const [source, urls] of cases) {
+    const original = new RegExp(source, 'i');
+    const candidates = rewriteSafariRegex(source);
+    assert.equal(candidates.length, 1, source);
+    const rewritten = new RegExp(candidates[0], 'i');
+    for (const url of urls)
+      assert.equal(rewritten.test(url), original.test(url), url);
+  }
+});
+
+test('places a right anchor at the end of a split top-level branch', () => {
+  assert.deepEqual(plain(rewriteSafariRegex(String.raw`(file\.js$|/assets/)`)), [
+    String.raw`file\.js$`, '/assets/'
+  ]);
+});
+
+test('leaves ambiguous escapes and oversized repetitions unavailable', () => {
+  for (const pattern of [String.raw`\x41{3}`, String.raw`\u0041{2}`, 'a{9}', '((((a{8}){8}){8}){8}){8}'])
+    assert.deepEqual(plain(rewriteSafariRegex(pattern)), [], pattern);
 });
 
 function rule(id, regexFilter, type = 'block') {
@@ -95,11 +123,26 @@ test('drops an entire translation if even one branch fails Safari validation', a
   assert.equal(result.report.unsupported, 1);
 });
 
-test('does not duplicate actions that can have conflicting effects', async () => {
+test('leaves overlapping header filters unavailable', async () => {
   const api = requestApi(regex => !regex.includes('|'));
-  const result = await prepareSafariSessionRules([rule(2, '(alpha|beta)', 'modifyHeaders')], api, []);
+  const append = rule(1, '(alpha|beta)', 'modifyHeaders');
+  append.action.requestHeaders = [{header: 'Accept-Language', operation: 'append', value: 'en-GB'}];
+  const response = rule(2, '(alpha|beta)', 'modifyHeaders');
+  response.action.responseHeaders = [{header: 'Cache-Control', operation: 'set', value: 'no-store'}];
+  const result = await prepareSafariSessionRules([append, response], api, []);
   assert.equal(result.addRules.length, 0);
-  assert.equal(result.report.unsupported, 1);
+  assert.equal(result.report.unsupported, 2);
+});
+
+test('keeps a header action intact when its URL filter can be rewritten as one rule', async () => {
+  const source = rule(2, String.raw`^/item/\d{4}$`, 'modifyHeaders');
+  source.action.requestHeaders = [{header: 'Accept-Language', operation: 'set', value: 'en-GB'}];
+  const api = requestApi(regex => !/[\\{}]/.test(regex));
+  const {addRules, report} = await prepareSafariSessionRules([source], api, []);
+  assert.equal(addRules.length, 1);
+  assert.deepEqual(plain(addRules[0].action), source.action);
+  assert.equal(addRules[0].condition.regexFilter, '^/item/[0-9][0-9][0-9][0-9]$');
+  assert.equal(report.translated, 1);
 });
 
 test('retains direct rules and skips whole expansions when the browser limit is reached', async () => {

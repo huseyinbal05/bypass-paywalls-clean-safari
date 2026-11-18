@@ -1,20 +1,24 @@
 'use strict';
 
 const safariRegexBranchLimit = 16;
+const safariRegexRepeatLimit = 8;
+const safariRegexLengthLimit = 4096;
+const safariRegexWordCharacters = 'A-Za-z0-9_';
 
-// Expand unquantified alternatives without changing anchors, groups, or character classes.
-function splitSafariRegexAlternatives(regex) {
-  if (!regex.includes('|'))
-    return [];
-
+// Rewrite a subset of RE2 patterns for WebKit's URL filter parser.
+function rewriteSafariRegex(regex) {
   let cursor = 0;
 
   function readEscaped() {
     const next = regex[cursor + 1];
-    if (!next || /[1-9k]/.test(next))
-      throw new Error('Unsupported escape in a regex alternative');
+    if (!next || /[0-9kpcuxP]/.test(next))
+      throw new Error('Unsupported escape in a regex rewrite');
     const start = cursor;
     cursor += 2;
+    if (next === 'w')
+      return '[' + safariRegexWordCharacters + ']';
+    if (next === 'd')
+      return '[0-9]';
     return regex.slice(start, cursor);
   }
 
@@ -22,8 +26,12 @@ function splitSafariRegexAlternatives(regex) {
     const start = cursor++;
     while (cursor < regex.length) {
       const character = regex[cursor++];
-      if (character === ']')
-        return regex.slice(start, cursor);
+      if (character === ']') {
+        const token = regex.slice(start, cursor);
+        // In these classes a hyphen is literal, so expanding the escape preserves its position.
+        const wordClass = /^\[(-?)\\w(-?)\]$/.exec(token);
+        return wordClass ? '[' + wordClass[1] + safariRegexWordCharacters + wordClass[2] + ']' : token;
+      }
       if (character === '\\')
         cursor++;
     }
@@ -31,6 +39,7 @@ function splitSafariRegexAlternatives(regex) {
   }
 
   function readGroup() {
+    const start = cursor;
     let opening = regex[cursor++];
     if (regex[cursor] === '?') {
       if (!regex.startsWith('?:', cursor))
@@ -44,7 +53,30 @@ function splitSafariRegexAlternatives(regex) {
       throw new Error('Unclosed group');
     if (alternatives.length > 1 && /^[?*+{]$/.test(regex[cursor] ?? ''))
       throw new Error('Quantified alternatives');
+    // An outer group can enclose a branch with an anchor. WebKit requires that anchor
+    // at the edge of the filter, so drop the wrapper when no other tokens depend on it.
+    if (start === 0 && cursor === regex.length && alternatives.length > 1)
+      return alternatives;
     return alternatives.map(alternative => opening + alternative + ')');
+  }
+
+  function expandRepetition(atom) {
+    if (regex[cursor] !== '{')
+      return atom;
+    const quantifier = /^\{(\d+)(?:,(\d*))?\}\??/.exec(regex.slice(cursor));
+    if (!quantifier)
+      return atom;
+
+    const [, lower, upper] = quantifier;
+    const min = Number(lower);
+    const max = upper === undefined ? min : upper === '' ? Infinity : Number(upper);
+    if (min === 0 || min > safariRegexRepeatLimit ||
+        (max !== Infinity && max > safariRegexRepeatLimit) ||
+        atom.length * (max === Infinity ? min + 1 : max) > safariRegexLengthLimit)
+      throw new Error('Repetition outside the supported range');
+
+    cursor += quantifier[0].length;
+    return atom.repeat(min) + (max === Infinity ? atom + '*' : (atom + '?').repeat(max - min));
   }
 
   function readAlternatives() {
@@ -61,6 +93,7 @@ function splitSafariRegexAlternatives(regex) {
       }
 
       let part;
+      let repeatable = true;
       switch (regex[cursor]) {
         case '(':
           part = readGroup();
@@ -72,11 +105,16 @@ function splitSafariRegexAlternatives(regex) {
           part = [readEscaped()];
           break;
         default:
+          repeatable = !'^$?*+{}'.includes(regex[cursor]);
           part = [regex[cursor++]];
       }
+      if (repeatable && part.length === 1)
+        part[0] = expandRepetition(part[0]);
       if (alternatives.length + sequence.length * part.length > safariRegexBranchLimit)
         throw new Error('Too many regex alternatives');
       sequence = sequence.flatMap(prefix => part.map(suffix => prefix + suffix));
+      if (sequence.some(branch => branch.length > safariRegexLengthLimit))
+        throw new Error('Regex rewrite is too long');
     }
     return alternatives.concat(sequence);
   }
@@ -85,7 +123,8 @@ function splitSafariRegexAlternatives(regex) {
     // Safari can reject both valid-but-unsupported and malformed expressions.
     new RegExp(regex);
     const alternatives = readAlternatives();
-    if (cursor !== regex.length || alternatives.length < 2 || alternatives.includes(''))
+    if (cursor !== regex.length || alternatives.includes('') ||
+        (alternatives.length === 1 && alternatives[0] === regex))
       return [];
     return [...new Set(alternatives)];
   } catch {
@@ -110,10 +149,12 @@ async function prepareSafariSessionRules(rules, requestApi, retainedRules) {
     const {regexFilter, isUrlFilterCaseSensitive = false} = rule.condition;
     if (!regexFilter || (await supportsRegex(regexFilter, isUrlFilterCaseSensitive)).isSupported)
       return {rule, conditions: [rule.condition], translated: false};
-    // A single request can match multiple branches. Only duplicate the idempotent block action.
-    if (rule.action.type !== 'block')
+    if (rule.action.type !== 'block' && rule.action.type !== 'modifyHeaders')
       return {rule, conditions: [], translated: false};
-    const alternatives = splitSafariRegexAlternatives(regexFilter);
+    const alternatives = rewriteSafariRegex(regexFilter);
+    // Keep header effects to a single filter because several branches can match.
+    if (alternatives.length > 1 && rule.action.type !== 'block')
+      return {rule, conditions: [], translated: false};
     const results = await Promise.all(alternatives.map(regex => supportsRegex(regex, isUrlFilterCaseSensitive)));
     const conditions = results.every(result => result.isSupported)
       ? alternatives.map(regexFilter => ({...rule.condition, regexFilter}))
