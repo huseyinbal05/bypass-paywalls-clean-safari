@@ -28,28 +28,42 @@ function filterObject(obj, filterFn, mapFn = function (val, key) {
     filter(([key, val]) => filterFn(val, key)).map(([key, val]) => mapFn(val, key)));
 }
 
-// Saves options to ext_api.storage
-function save_options() {
-  var textareaEl = document.querySelector('#bypass_sites textarea');
-  var sites_custom = {};
-  if (textareaEl.value) {
-    var sites_custom = JSON.parse(textareaEl.value);
-    sites_custom = filterObject(sites_custom, function (val, key) {
-      return !(val.add_ext_link && !val.add_ext_link_type)
-    });
+let customSavePending = false;
+
+async function applyCustomSettings(sites, statusId, confirmation, afterSave) {
+  if (customSavePending)
+    return;
+  const status = document.getElementById(statusId);
+  status.textContent = 'Applying custom sites…';
+  customSavePending = true;
+  try {
+    const result = await ext_api.runtime.sendMessage({request: 'save_custom_site_settings', sites});
+    if (!result?.ok) {
+      status.textContent = result?.detail || (result?.rejectedDomain
+        ? 'Safari rejected a network rule for ' + result.rejectedDomain + '.'
+        : 'Could not apply the custom sites.');
+      return;
+    }
+    status.textContent = confirmation;
+    afterSave();
+  } catch {
+    status.textContent = 'Could not apply the custom sites.';
+  } finally {
+    customSavePending = false;
   }
-  ext_api.storage.local.set({
-    sites_custom: sites_custom
-  }, function () {
-    // Update status to let user know custom sites were saved.
-    var status = document.getElementById('status');
-    status.textContent = 'Custom sites saved.';
-    setTimeout(function () {
-      status.textContent = '';
-      location.href = 'options.html';
-      //window.close();
-    }, 800);
-  });
+}
+
+function save_options() {
+  const text = document.querySelector('#bypass_sites textarea').value;
+  let sites;
+  try {
+    sites = text.trim() ? JSON.parse(text) : {};
+  } catch {
+    document.getElementById('status').textContent = 'Enter valid JSON to save custom sites.';
+    return;
+  }
+  return applyCustomSettings(sites, 'status', 'Custom sites saved.',
+    () => setTimeout(() => { location.href = 'options.html'; }, 800));
 }
 
 // Sort json by key in textarea
@@ -79,42 +93,36 @@ function export_options() {
   });
 }
 
-function import_json(result) {
-  ext_api.storage.local.get({
-    sites_custom: {}
-  }, function (items) {
-    var sites_custom = items.sites_custom;
-    var sites_custom_new = JSON.parse(result);
-    var customSitesExt_remove = [];
-    if (sites_custom_new['###_remove_sites'] && sites_custom_new['###_remove_sites'].cs_code)
-      customSitesExt_remove = sites_custom_new['###_remove_sites'].cs_code.split(/,\s*/);
-    for (let site in sites_custom_new) {
-      let customSite_diff = Object.keys(sites_custom).find(key => sites_custom[key].domain === sites_custom_new[site].domain && key !== site);
-      if (customSite_diff)
-        delete sites_custom[customSite_diff];
-      if (sites_custom_new[site].group) {
-        let group = sites_custom_new[site].group;
-        let customSites_group = Object.keys(sites_custom).filter(key => group.split(',').includes(sites_custom[key].domain));
-        for (let key of customSites_group)
-          delete sites_custom[key];
-      }
-      sites_custom[site] = sites_custom_new[site];
+async function import_json(result) {
+  let imported;
+  try {
+    imported = JSON.parse(result);
+    if (!imported || typeof imported !== 'object' || Array.isArray(imported))
+      throw new Error('Expected named custom site rules.');
+  } catch (error) {
+    document.getElementById('status').textContent = 'Could not import custom sites. ' + error.message;
+    return;
+  }
+  const {sites_custom: saved} = await ext_api.storage.local.get({sites_custom: {}});
+  const entries = new Map(Object.entries(saved));
+  const remove = imported['###_remove_sites']?.cs_code;
+  const removalDomains = typeof remove === 'string' ? remove.split(/,\s*/) : [];
+  for (const [title, rule] of Object.entries(imported)) {
+    if (!rule || typeof rule.domain !== 'string' || (rule.group && typeof rule.group !== 'string')) {
+      document.getElementById('status').textContent = 'Could not import ' + title + '. Check its domain and group.';
+      return;
     }
-    sites_custom = filterObject(sites_custom, function (val, key) {
-      return val.domain && !(customSitesExt_remove.includes(val.domain) || (val.add_ext_link && !val.add_ext_link_type))
-    });
-    ext_api.storage.local.set({
-      sites_custom: sortJson(sites_custom)
-    }, function () {
-      // Update status to let user know custom sites were imported.
-      var status = document.getElementById('status');
-      status.textContent = 'Custom sites imported.';
-      setTimeout(function () {
-        //status.textContent = '';
-        importInput.value = '';
-        renderOptions();
-      }, 800);
-    });
+    const group = rule.group ? rule.group.split(',').map(domain => domain.trim()) : [];
+    for (const [key, savedRule] of entries) {
+      if (key !== title && (savedRule?.domain === rule.domain || group.includes(savedRule?.domain)))
+        entries.delete(key);
+    }
+    entries.set(title, rule);
+  }
+  const sites = Object.fromEntries([...entries].filter(([, rule]) => !removalDomains.includes(rule?.domain)));
+  return applyCustomSettings(sortJson(sites), 'status', 'Custom sites imported.', () => {
+    importInput.value = '';
+    renderOptions();
   });
 }
 
@@ -176,81 +184,24 @@ function add_options() {
   if (title && sites_custom[title]['domain']) {
     sites_custom[title]['domain'] = sites_custom[title]['domain'].replace(/(http(s)?:\/\/|\/$)/g, '').replace(/^(www|amp(html)?|m|wap)(\d)?\./, '').toLowerCase();
     
-    // add new site to local storage
-    ext_api.storage.local.get({
-      sites_custom: {}
-    }, function (items) {
-      var sites_custom_old = items.sites_custom;
-      
-      for (var key in sites_custom) {
-        sites_custom_old[key] = sites_custom[key];
-      }
-      
-      ext_api.storage.local.set({
-        sites_custom: sites_custom_old
-      }, function () {
-        // Update status to let user know new custom site was added.
-        var status_add = document.getElementById('status_add');
-        status_add.textContent = 'Site added.';
-        setTimeout(function () {
-          //status.textContent = '';
-          renderOptions();
-        }, 800);
-      });
-    });
+    ext_api.storage.local.get({sites_custom: {}}).then(({sites_custom: saved}) =>
+      applyCustomSettings({...saved, ...sites_custom}, 'status_add', 'Site added.', renderOptions));
   }
 }
 
-// Delete custom site from ext_api.storage
-function delete_options() {
-  var selectEl = document.querySelector('#custom_sites select');
-  var sites_custom = {};
-  var remove_key = selectEl.value;
-  if (!remove_key)
-    return false;
-  
-  // delete site from local storage
-  ext_api.storage.local.get({
-    sites_custom: {}
-  }, function (items) {
-    var sites_custom_old = items.sites_custom;
-    delete sites_custom_old[remove_key];
-    
-    ext_api.storage.local.set({
-      sites_custom: sites_custom_old
-    }, function () {
-      // Update status to let user know custom site was deleted.
-      var status_delete = document.getElementById('status_delete');
-      status_delete.textContent = 'Site deleted.';
-      setTimeout(function () {
-        //status.textContent = '';
-        renderOptions();
-      }, 800);
-    });
-  });
+async function delete_options() {
+  const title = document.querySelector('#custom_sites select').value;
+  if (!title)
+    return;
+  const {sites_custom: saved} = await ext_api.storage.local.get({sites_custom: {}});
+  delete saved[title];
+  return applyCustomSettings(saved, 'status_delete', 'Site deleted.', renderOptions);
 }
 
-// Delete custom (& default) sites from ext_api.storage
-function delete_default_options() {
-  ext_api.storage.local.get({
-    sites_custom: {}
-  }, function (items) {
-    sites_custom = filterObject(items.sites_custom, function (val, key) {
-      return !defaultSites_domains.includes(val.domain);
-    });
-    
-    ext_api.storage.local.set({
-      sites_custom: sites_custom
-    }, function () {
-      // Update status to let user know custom & default sites were deleted.
-      var status_delete = document.getElementById('status_delete');
-      status_delete.textContent = 'Default sites deleted.';
-      setTimeout(function () {
-        //status.textContent = '';
-        renderOptions();
-      }, 800);
-    });
-  });
+async function delete_default_options() {
+  const {sites_custom: saved} = await ext_api.storage.local.get({sites_custom: {}});
+  const sites = filterObject(saved, rule => !defaultSites_domains.includes(rule?.domain));
+  return applyCustomSettings(sites, 'status_delete', 'Default sites deleted.', renderOptions);
 }
 
 // Edit custom site (copy to add)

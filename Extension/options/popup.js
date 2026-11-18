@@ -30,37 +30,77 @@ ext_api.tabs.query({
   }
 });
 
-function popup_show_toggle(domain, enabled) {
-  if (domain) {
-    var site_switch_span = document.getElementById('site_switch_span');
-    let labelEl = document.createElement('label');
-    labelEl.setAttribute('class', 'switch');
-    let inputEl = document.createElement('input');
-    inputEl.setAttribute('id', 'site_switch');
-    inputEl.setAttribute('type', 'checkbox');
-    if (enabled)
-      inputEl.setAttribute('checked', true);
-    labelEl.appendChild(inputEl);
-    let spanEl = document.createElement('span');
-    spanEl.setAttribute('class', 'slider round');
-    spanEl.setAttribute('title', 'en/disable current site/group in BPC');
-    labelEl.appendChild(spanEl);
-    site_switch_span.appendChild(labelEl);
-    document.getElementById("site_switch").addEventListener('click', function () {
-      ext_api.runtime.sendMessage({
-        request: 'site_switch'
-      });
-      //open(location).close();
-    });
+function renderActiveSite(status) {
+  const panel = document.getElementById('active-site');
+  const summary = document.getElementById('active-site-summary');
+  const details = document.getElementById('active-site-details');
+  if (!status?.available) {
+    summary.textContent = 'Current site';
+    details.textContent = 'Safari did not provide an active web page.';
+    panel.hidden = false;
+    return;
   }
-};
+  const {host, domain, access, excluded, selected, enabled, rules} = status;
+  const state = excluded ? 'Excluded' : enabled ? 'Enabled' : selected ? 'Off for this page' : domain ? 'Disabled' : 'Unlisted';
+  summary.textContent = host + ' · ' + state;
+  const parts = [];
+  if (access === true)
+    parts.push('Safari access granted');
+  else if (access === false)
+    parts.push('Safari access not granted for this host');
+  else
+    parts.push('Safari access could not be checked');
+  if (rules.registered)
+    parts.push(rules.registered + (rules.registered === 1 ? ' site rule registered' : ' site rules registered'));
+  if (rules.headersSkipped)
+    parts.push(rules.headersSkipped + ' skipped due to unsupported headers');
+  if (rules.skipped > rules.headersSkipped)
+    parts.push((rules.skipped - rules.headersSkipped) + ' skipped due to URL filters or rule limits');
+  if (rules.reduced)
+    parts.push(rules.reduced + ' partly applied');
+  details.textContent = parts.join(' · ');
+  panel.hidden = false;
 
-ext_api.runtime.onMessage.addListener(function (message, sender) {
-  if (message.msg === 'popup_show_toggle' && message.data) {
-    popup_show_toggle(message.data.domain, message.data.enabled)
+  const switchContainer = document.getElementById('site_switch_span');
+  switchContainer.replaceChildren();
+  if (!domain || excluded)
+    return;
+  const label = document.createElement('label');
+  label.className = 'switch';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.id = 'site_switch';
+  input.checked = selected;
+  input.setAttribute('aria-label', 'Enable rules for this site or group');
+  const slider = document.createElement('span');
+  slider.className = 'slider round';
+  label.append(input, slider);
+  switchContainer.append(label);
+  input.addEventListener('change', async () => {
+    input.disabled = true;
+    try {
+      const result = await ext_api.runtime.sendMessage({request: 'site_switch'});
+      if (!result?.ok)
+        throw new Error('Could not change site selection.');
+      await showActiveSite();
+    } catch {
+      input.checked = selected;
+      details.textContent = 'Could not change site selection.';
+    } finally {
+      input.disabled = false;
+    }
+  });
+}
+
+async function showActiveSite() {
+  try {
+    renderActiveSite(await ext_api.runtime.sendMessage({request: 'get_active_site_status'}));
+  } catch {
+    renderActiveSite();
   }
-});
-ext_api.runtime.sendMessage({request: 'popup_show_toggle'});
+}
+
+showActiveSite();
 
 var cookie_domain;
 ext_api.tabs.query({

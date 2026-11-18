@@ -187,6 +187,11 @@ const upstreamOrigin = 'https://gitflic.ru/*';
 const upstreamFeed = 'https://gitflic.ru/project/magnolia1234/bpc_updates/blob/raw?file=';
 const updateInterval = 3 * 60 * 60 * 1000;
 let ruleUpdates = Promise.resolve();
+let ruleFeedRevision = 0;
+const ruleDomains = new WeakMap();
+let ruleResults = new Map();
+let settingProblems = {custom: [], excluded: []};
+const inactiveCustomSites = new Map();
 let versionCheck;
 const bundledGroups = {...grouped_sites};
 
@@ -227,8 +232,9 @@ function queueSiteRuleUpdate(operation) {
   return ruleUpdates;
 }
 
-function check_sites_updated(online = false) {
-  return queueSiteRuleUpdate(async () => {
+async function check_sites_updated(online = false) {
+  const revision = ++ruleFeedRevision;
+  try {
     if (online && !await canAccessUpstream())
       return {ok: false, needsPermission: true};
     const url = online ? upstreamFeed + 'sites_updated.json' : ext_api.runtime.getURL('sites_updated.json');
@@ -238,8 +244,13 @@ function check_sites_updated(online = false) {
     const sites = filterObject(data, site => site && typeof site.domain === 'string' &&
       (!site.upd_version || (isVersion(site.upd_version) && compareVersions(site.upd_version, ext_version) > 0)) &&
       (!site.upd_version_min || (isVersion(site.upd_version_min) && compareVersions(site.upd_version_min, ext_version) <= 0)));
-    return replaceUpdatedSites(expandUpdatedRules(sites));
-  });
+    const rules = expandUpdatedRules(sites);
+    return queueSiteRuleUpdate(() => revision === ruleFeedRevision
+      ? replaceUpdatedSites(rules, {ext_update_check: Date.now()}) : {ok: false, superseded: true});
+  } catch (error) {
+    console.warn('Could not load site updates:', error);
+    return {ok: false};
+  }
 }
 
 function expandUpdatedRules(sites) {
@@ -283,7 +294,7 @@ function updatedSiteChoices(rules) {
     !rule.nofix && !defaultSites_domains.includes(rule.domain));
 }
 
-async function replaceUpdatedSites(rules) {
+async function replaceUpdatedSites(rules, extraChanges = {}) {
   const seen = new Set(seenUpdatedSiteDomains);
   const autoEnable = Object.values(optionSites).includes('#options_enable_new_sites');
   const additions = [];
@@ -294,7 +305,7 @@ async function replaceUpdatedSites(rules) {
   }
 
   const sites = additions.length ? {...optionSites, ...Object.fromEntries(additions)} : optionSites;
-  const changes = {sites_updated: rules, safariSeenUpdatedSiteDomains: [...seen]};
+  const changes = {...extraChanges, sites_updated: rules, safariSeenUpdatedSiteDomains: [...seen]};
   if (additions.length)
     changes.sites = sites;
 
@@ -304,33 +315,108 @@ async function replaceUpdatedSites(rules) {
   return result;
 }
 
-async function applySiteConfiguration(sites, rules, changes) {
-  const previousRules = updatedSites;
+function useCustomSites(sites) {
+  customSites = sites;
+  customSites_grouped_domains = Object.values(sites).map(site => site.domain);
+  customSites_domains = customSites_grouped_domains.concat(Object.values(sites)
+    .flatMap(site => site.group ? site.group.split(',') : []));
+}
+
+async function applySiteConfiguration(sites, rules, changes, activeCustomSites = changes.sites_custom) {
+  const previous = {rules: updatedSites, custom: customSites, excluded: excludedSites};
+  let applied = false;
   let committed = false;
   try {
     if (rules !== updatedSites)
       useUpdatedSites(rules);
+    if (activeCustomSites)
+      useCustomSites(activeCustomSites);
+    if (changes.sites_excluded)
+      excludedSites = changes.sites_excluded;
     updateSiteSelection(sites);
-    if (!await set_rules(sites, rules, customSites))
-      return {ok: false, ruleApplyFailed: true};
+    const result = await set_rules(sites, rules, customSites);
+    if (!result.ok)
+      return result;
+    applied = true;
 
     await ext_api.storage.local.set(changes);
     optionSites = sites;
+    if (changes.safariSettingProblems)
+      settingProblems = changes.safariSettingProblems;
     committed = true;
     await syncEarlySiteScript();
     return {ok: true};
   } finally {
     if (!committed) {
-      if (updatedSites !== previousRules)
-        useUpdatedSites(previousRules);
+      if (updatedSites !== previous.rules)
+        useUpdatedSites(previous.rules);
+      if (customSites !== previous.custom)
+        useCustomSites(previous.custom);
+      excludedSites = previous.excluded;
       updateSiteSelection(optionSites);
-      await set_rules(optionSites, updatedSites, customSites);
+      await set_rules(optionSites, updatedSites, customSites, applied);
     }
   }
 }
 
+function saveCustomSiteSettings(entries) {
+  return queueSiteRuleUpdate(async () => {
+    const {sites_custom: saved} = await ext_api.storage.local.get({sites_custom: {}});
+    const retained = new Map([...inactiveCustomSites].filter(([title]) =>
+      entries && Object.hasOwn(entries, title) &&
+      sameSiteSetting(entries[title], saved?.[title])));
+    let custom;
+    try {
+      const active = retained.size ? Object.fromEntries(Object.entries(entries).filter(([title]) => !retained.has(title))) : entries;
+      custom = parseCustomSites(active);
+    } catch (error) {
+      return {ok: false, detail: error.message};
+    }
+    const sites = {...optionSites};
+    for (const [title, rule] of Object.entries(custom)) {
+      if (Object.hasOwn(defaultSites, title) || defaultSites_domains.includes(rule.domain))
+        continue;
+      if (!Object.hasOwn(customSites, title) || Object.hasOwn(sites, title))
+        sites[title] = rule.domain;
+    }
+    for (const [title, rule] of Object.entries(customSites)) {
+      if (!Object.hasOwn(custom, title) && !Object.hasOwn(defaultSites, title) &&
+          !defaultSites_domains.includes(rule.domain))
+        delete sites[title];
+    }
+    for (const title of inactiveCustomSites.keys()) {
+      if (!Object.hasOwn(entries, title) && !Object.hasOwn(defaultSites, title))
+        delete sites[title];
+    }
+    const stored = {...Object.fromEntries([...retained.keys()].map(title => [title, saved[title]])), ...custom};
+    const result = await applySiteConfiguration(sites, updatedSites, {
+      sites, sites_custom: stored, safariSettingProblems: {...settingProblems, custom: [...retained.values()]}
+    }, custom);
+    if (result.ok) {
+      for (const title of inactiveCustomSites.keys()) {
+        if (!retained.has(title))
+          inactiveCustomSites.delete(title);
+      }
+    }
+    return result;
+  });
+}
+
+function saveExcludedSiteSettings(entries) {
+  return queueSiteRuleUpdate(() => {
+    let exclusions;
+    try {
+      exclusions = parseExcludedSites(entries);
+    } catch (error) {
+      return {ok: false, detail: error.message};
+    }
+    return applySiteConfiguration(optionSites, updatedSites, {sites_excluded: exclusions, safariSettingProblems: {...settingProblems, excluded: []}});
+  });
+}
+
 function clear_sites_updated() {
-  return queueSiteRuleUpdate(() => replaceUpdatedSites({}));
+  ++ruleFeedRevision;
+  return queueSiteRuleUpdate(() => replaceUpdatedSites({}, {ext_update_check: Date.now()}));
 }
 
 function checkUpstreamVersion() {
@@ -364,13 +450,10 @@ async function checkUpstreamVersionWhenDue() {
   return checkUpstreamVersion();
 }
 
-async function checkForStartupUpdates(sites, items) {
-  if (!items.ext_update_check) {
-    const result = await check_sites_updated();
-    if (result.ok)
-      await ext_api.storage.local.set({ext_update_check: Date.now()});
-  }
-  const checkRules = Object.values(sites).includes('#options_optin_update_rules') &&
+async function checkForStartupUpdates(items) {
+  if (!items.ext_update_check && !ruleFeedRevision)
+    await check_sites_updated();
+  const checkRules = Object.values(optionSites).includes('#options_optin_update_rules') &&
     Date.now() - items.safariRulesAttemptAt >= updateInterval;
   const checkVersion = items.optInUpdate && Date.now() - items.safariVersionAttemptAt >= updateInterval;
   if ((!checkRules && !checkVersion) || !await canAccessUpstream())
@@ -386,12 +469,6 @@ async function checkForStartupUpdates(sites, items) {
   }
 }
 
-function prep_regex_str(str, domain = '') {
-  if (domain)
-    str = str.replace(/{domain}/g, domain.replace(/\./g, '\\.'));
-  return str.replace(/^\//, '').replace(/\/\//g, '/').replace(/([^\\])\/$/, "$1")
-}
-
 var add_session_rule;
 var init_session_rules;
 var push_session_rule;
@@ -403,10 +480,10 @@ async function applySafariRules(requestApi, rules, removeRuleIds) {
   while (true) {
     const addRules = filterSafariRequestHeaderRules(rules, unsupportedRequestHeaders);
     if (!addRules.length && !removeRuleIds.length)
-      return;
+      return addRules;
     try {
       await requestApi.updateSessionRules({addRules, removeRuleIds});
-      return;
+      return addRules;
     } catch (error) {
       const header = /The header `([^`]+)` is not recognized\./i.exec(error.message)?.[1]?.toLowerCase();
       if (!header || unsupportedRequestHeaders.has(header) ||
@@ -426,6 +503,31 @@ async function writeSafariRuleReport(report) {
   }
 }
 
+function recordRuleResults(rules, prepared, applied, replaceAll) {
+  if (replaceAll)
+    ruleResults = new Map();
+  const original = new Map(rules.map(rule => [rule.id, {
+    domain: ruleDomains.get(rule), prepared: false, installed: 0, reduced: false
+  }]));
+  for (const rule of prepared)
+    original.get(safariSourceRuleId(rule.id)).prepared = true;
+  const planned = new Map(prepared.map(rule => [rule.id, rule]));
+  for (const rule of applied) {
+    const result = original.get(safariSourceRuleId(rule.id));
+    result.installed++;
+    if (rule.action.requestHeaders?.length < planned.get(rule.id).action.requestHeaders?.length)
+      result.reduced = true;
+  }
+  for (const [id, result] of original)
+    ruleResults.set(id, result);
+
+  const results = [...original.values()];
+  return {
+    headersDropped: results.filter(result => result.prepared && !result.installed).length,
+    headersReduced: results.filter(result => result.reduced).length,
+  };
+}
+
 function updateSessionRules(rules, replaceAll = false) {
   sessionRulesUpdate = sessionRulesUpdate.then(async () => {
     const requestApi = ext_api.declarativeNetRequest;
@@ -440,15 +542,18 @@ function updateSessionRules(rules, replaceAll = false) {
         retainedRules.push(rule);
     }
     const {addRules, report} = await prepareSafariSessionRules(rules, requestApi, retainedRules);
-    await applySafariRules(requestApi, addRules, removeRuleIds);
+    const applied = await applySafariRules(requestApi, addRules, removeRuleIds);
+    const headerReport = recordRuleResults(rules, addRules, applied, replaceAll);
     if (replaceAll)
-      await writeSafariRuleReport(report);
-    return true;
+      await writeSafariRuleReport({...report, ...headerReport});
+    return {ok: true};
   }).catch(async error => {
     console.warn('Could not apply Safari network rules:', error);
     if (replaceAll)
       await writeSafariRuleReport({applyFailed: true});
-    return false;
+    const failedId = /rule with id (\d+)/i.exec(error.message)?.[1];
+    const failedRule = failedId && rules.find(rule => rule.id === safariSourceRuleId(Number(failedId)));
+    return {ok: false, ruleApplyFailed: true, rejectedDomain: failedRule ? ruleDomains.get(failedRule) : undefined};
   });
   return sessionRulesUpdate;
 }
@@ -464,7 +569,15 @@ init_session_rules = function (counters = true, rules = true) {
   }
 }
 
-push_session_rule = function (rule) {
+push_session_rule = function (rule, domain) {
+  const excluded = excludedSites.filter(host => matchDomain(domain, host));
+  if (excluded.length) {
+    if (rule.condition.initiatorDomains)
+      rule.condition.excludedInitiatorDomains = excluded;
+    if (rule.action.type === 'modifyHeaders')
+      rule.condition.excludedRequestDomains = excluded;
+  }
+  ruleDomains.set(rule, domain);
   sesRules.push(rule);
 };
 
@@ -507,7 +620,7 @@ add_session_rule = function (domain, rule, blockedRegexes_rule = '', blockedRege
         "resourceTypes": ["script"]
       }
     };
-    push_session_rule(block_rule);
+    push_session_rule(block_rule, domain);
 
     if (allow) {
       rule_id++;
@@ -523,7 +636,7 @@ add_session_rule = function (domain, rule, blockedRegexes_rule = '', blockedRege
           "resourceTypes": ["script"]
         }
       };
-      push_session_rule(allow_rule);
+      push_session_rule(allow_rule, domain);
     }
     
   } else if (blockedRegexes_rule) {
@@ -549,7 +662,7 @@ add_session_rule = function (domain, rule, blockedRegexes_rule = '', blockedRege
     else if (domain === 'thehindu.com')
       block_rule.condition.initiatorDomains = ['www.thehindu.com'];
     regexToUrlFilter(block_rule, rule_regex, domain);
-    push_session_rule(block_rule);
+    push_session_rule(block_rule, domain);
   }
   
   if (blockedRegexesGeneral_rule) {
@@ -574,7 +687,7 @@ add_session_rule = function (domain, rule, blockedRegexes_rule = '', blockedRege
     if (rule_excluded_domains.length)
       block_rule.condition.excludedInitiatorDomains = rule_excluded_domains;
     regexToUrlFilter(block_rule, rule_regex, domain);
-    push_session_rule(block_rule);
+    push_session_rule(block_rule, domain);
   }
   
   let header_rule = {};
@@ -712,7 +825,7 @@ add_session_rule = function (domain, rule, blockedRegexes_rule = '', blockedRege
       });
     }
     if (header_rule.action.requestHeaders.length)
-      push_session_rule(header_rule);
+      push_session_rule(header_rule, domain);
     else
       rule_id--;
   }
@@ -739,7 +852,7 @@ add_session_rule = function (domain, rule, blockedRegexes_rule = '', blockedRege
       }
     }
     regexToUrlFilter(block_inline_rule, rule_regex, domain);
-    push_session_rule(block_inline_rule);
+    push_session_rule(block_inline_rule, domain);
   }
 }
 
@@ -930,7 +1043,7 @@ function customFlexAddRules(custom_domain, rule) {
 var rule_id = 0;
 var sesRules = [];
 
-function set_rules(sites, sites_updated, sites_custom) {
+function set_rules(sites, sites_updated, sites_custom, install = true) {
   initSetRules();
   if (ext_manifest_version === 3)
     init_session_rules();
@@ -1023,7 +1136,7 @@ function set_rules(sites, sites_updated, sites_custom) {
     disableJavascriptInline();
   use_random_ip = Object.keys(random_ip);
   change_headers = use_google_bot.concat(use_bing_bot, use_facebook_bot, use_useragent_custom, use_headers_custom, use_facebook_referer, use_google_referer, use_twitter_referer, use_referer_custom, use_random_ip);
-  return ext_manifest_version === 3 ? updateSessionRules(sesRules, true) : Promise.resolve(true);
+  return install && ext_manifest_version === 3 ? updateSessionRules(sesRules, true) : Promise.resolve({ok: true});
 }
 
 // add grouped sites to en/disabledSites (and exclude sites)
@@ -1065,9 +1178,27 @@ function updateSiteSelection(sites) {
   rule_excluded_base_domains = disabledSites.filter(domain => !domain.match(/(^###|_)/) && !gpw_domains.includes(domain));
 }
 
-async function applySavedSiteRules(sites) {
+async function loadSavedSiteRules(sites) {
   updateSiteSelection(sites);
-  await set_rules(sites, updatedSites, customSites);
+  let result = await set_rules(sites, updatedSites, customSites);
+  // A custom rule saved by an older build can still fail WebKit validation.
+  while (!result.ok && result.rejectedDomain) {
+    const title = Object.keys(customSites).find(key => {
+      const rule = customSites[key];
+      return rule.domain === result.rejectedDomain || rule.group?.split(',').includes(result.rejectedDomain);
+    });
+    if (!title)
+      break;
+    const problem = title + ' — Safari rejected the network rule.';
+    settingProblems.custom.push(problem);
+    inactiveCustomSites.set(title, problem);
+    const active = {...customSites};
+    delete active[title];
+    useCustomSites(active);
+    updateSiteSelection(sites);
+    result = await set_rules(sites, updatedSites, customSites);
+  }
+  await ext_api.storage.local.set({safariSettingProblems: settingProblems});
   await syncEarlySiteScript();
 }
 
@@ -1093,12 +1224,23 @@ const siteSettingsReady = ext_api.storage.local.get({
     changes.sites = sites;
   optionSites = sites;
   var sites_default = items.sites_default;
-  customSites = items.sites_custom;
-  customSites = filterObject(customSites, function (val, key) {
-    return !(val.add_ext_link && !val.add_ext_link_type)
-  });
-  customSites_grouped_domains = Object.values(customSites).map(x => x.domain);
-  customSites_domains = customSites_grouped_domains.concat(Object.values(customSites).filter(x => x.group).map(x => x.group.split(',').map(x => x.trim())).flat());
+  const skippedCustom = (problem, title) => {
+    settingProblems.custom.push(problem);
+    if (title !== undefined)
+      inactiveCustomSites.set(title, problem);
+  };
+  try {
+    useCustomSites(parseCustomSites(items.sites_custom, skippedCustom));
+  } catch (error) {
+    skippedCustom(error.message);
+  }
+  // Normalize the runtime selection of a saved internationalized custom domain.
+  for (const [title, rule] of Object.entries(customSites)) {
+    if (sites[title] === items.sites_custom[title].domain && sites[title] !== rule.domain) {
+      sites[title] = rule.domain;
+      changes.sites = sites;
+    }
+  }
   useUpdatedSites(items.sites_updated);
   seenUpdatedSiteDomains = new Set(items.safariSeenUpdatedSiteDomains);
   for (const [, {domain}] of updatedSiteChoices(updatedSites))
@@ -1106,7 +1248,7 @@ const siteSettingsReady = ext_api.storage.local.get({
   var ext_version_old = items.ext_version_old;
   optin_setcookie = items.optIn;
   optin_fetch = items.optInFetch;
-  excludedSites = items.sites_excluded;
+  excludedSites = Array.isArray(items.sites_excluded) ? parseExcludedSites(items.sites_excluded, problem => settingProblems.excluded.push(problem)) : [];
 
   if (compareVersions(ext_version, ext_version_old) > 0) {
     if (Object.values(sites).includes('#options_enable_new_sites')) {
@@ -1137,71 +1279,23 @@ const siteSettingsReady = ext_api.storage.local.get({
 
   if (Object.keys(changes).length)
     await ext_api.storage.local.set(changes);
-  await applySavedSiteRules(sites);
-  return {sites, items};
+  await loadSavedSiteRules(sites);
+  return items;
 });
 
-siteSettingsReady.then(({sites, items}) => {
+siteSettingsReady.then(items => {
   check_sites_custom_ext();
-  return checkForStartupUpdates(sites, items);
+  return checkForStartupUpdates(items);
 }).catch(error => console.warn('Could not initialize site rules:', error));
 
-// Listen for changes to options
+// Other opt-ins are independent from the network-rule configuration.
 ext_api.storage.onChanged.addListener(function (changes, namespace) {
-  if (namespace === 'sync')
+  if (namespace !== 'local')
     return;
-  for (let key in changes) {
-    var storageChange = changes[key];
-    if (key === 'sites') {
-      queueSiteRuleUpdate(async () => {
-        const {sites: saved} = await ext_api.storage.local.get({sites: null});
-        const sites = saved === null ? defaultSiteSettings() : restoreLegacySiteTitles(saved);
-        const titles = Object.keys(sites);
-        if (titles.length === Object.keys(optionSites).length && titles.every(title => optionSites[title] === sites[title]))
-          return;
-        optionSites = sites;
-        await applySavedSiteRules(sites);
-      });
-    }
-    if (key === 'sites_custom') {
-      queueSiteRuleUpdate(async () => {
-        const previousCustomSites = customSites;
-        const {sites_custom: saved} = await ext_api.storage.local.get({sites_custom: {}});
-        customSites = saved;
-        customSites_grouped_domains = Object.values(customSites).map(site => site.domain);
-        customSites_domains = customSites_grouped_domains.concat(Object.values(customSites)
-          .flatMap(site => site.group ? site.group.split(',').map(domain => domain.trim()) : []));
-
-        const added = Object.keys(customSites).filter(title => !Object.hasOwn(previousCustomSites, title) &&
-          !Object.hasOwn(defaultSites, title) && !defaultSites_domains.includes(customSites[title].domain));
-        const removed = Object.keys(previousCustomSites).filter(title => !Object.hasOwn(customSites, title) &&
-          !Object.hasOwn(defaultSites, title) && !defaultSites_domains.includes(previousCustomSites[title].domain));
-        const sites = {...optionSites};
-        for (const title of added)
-          sites[title] = customSites[title].domain;
-        for (const title of removed)
-          delete sites[title];
-
-        if (added.length || removed.length)
-          await ext_api.storage.local.set({sites});
-        optionSites = sites;
-        await applySavedSiteRules(sites);
-      });
-    }
-    if (key === 'sites_excluded') {
-      queueSiteRuleUpdate(async () => {
-        const {sites_excluded: saved} = await ext_api.storage.local.get({sites_excluded: []});
-        excludedSites = saved;
-        await applySavedSiteRules(optionSites);
-      });
-    }
-    if (key === 'optIn') {
-      optin_setcookie = storageChange.newValue;
-    }
-    if (key === 'optInFetch') {
-      optin_fetch = storageChange.newValue;
-    }
-  }
+  if (changes.optIn)
+    optin_setcookie = changes.optIn.newValue;
+  if (changes.optInFetch)
+    optin_fetch = changes.optInFetch.newValue;
 });
 
 ext_api.runtime.onInstalled.addListener(function (details) {
@@ -1815,59 +1909,94 @@ function updateBadge(activeTab) {
       ext_api.action.setBadgeText({text: badgeText});
 }
 
-function site_switch() {
-  ext_api.tabs.query({
-    active: true,
-    currentWindow: true
-  }, function (tabs) {
-    if (tabs && tabs[0] && /^http/.test(tabs[0].url)) {
-      let currentUrl = tabs[0].url;
-      let isDefaultSite = matchUrlDomain(defaultSites_grouped_domains, currentUrl);
-      if (!isDefaultSite) {
-        let isDefaultSiteGroup = matchUrlDomain(defaultSites_domains, currentUrl);
-        if (isDefaultSiteGroup)
-          isDefaultSite = Object.keys(grouped_sites).find(key => grouped_sites[key].includes(isDefaultSiteGroup));
-      }
-      if (!isDefaultSite) {
-        let sites_updated_domains_new = Object.values(updatedSites).filter(x => x.domain && !defaultSites_domains.includes(x.domain)).map(x => x.domain);
-        let isUpdatedSite = matchUrlDomain(sites_updated_domains_new, currentUrl);
-        if (!isUpdatedSite) {
-          let sites_updated_group_domains_new = Object.values(updatedSites).filter(x => x.group).map(x => x.group.filter(y => !defaultSites_domains.includes(y))).flat();
-          let isUpdatedSite_group = matchUrlDomain(sites_updated_group_domains_new, currentUrl);
-          if (isUpdatedSite_group)
-            isUpdatedSite = Object.values(updatedSites).filter(x => x.group && x.group.includes(isUpdatedSite_group)).map(x => x.domain)[0];
-        }
-        if (isUpdatedSite)
-          isDefaultSite = isUpdatedSite;
-      }
-      let defaultSite_title = isDefaultSite ? Object.keys(defaultSites).find(key => defaultSites[key].domain === isDefaultSite) : '';
-      let isCustomSite = matchUrlDomain(customSites_domains, currentUrl);
-      let customSite_title = isCustomSite ? Object.keys(customSites).find(key => customSites[key].domain === isCustomSite || (customSites[key].group && customSites[key].group.split(',').includes(isCustomSite))) : '';
-      if (isCustomSite && customSite_title && customSites[customSite_title].domain !== isCustomSite)
-        isCustomSite = customSites[customSite_title].domain;
-      let isCustomFlexSite = matchUrlDomain(custom_flex_domains, currentUrl);
-      let isCustomFlexGroupSite = isCustomFlexSite ? Object.keys(custom_flex).find(key => custom_flex[key].includes(isCustomFlexSite)) : '';
-      let customFlexSite_title = isCustomFlexGroupSite ? Object.keys(defaultSites).find(key => defaultSites[key].domain === isCustomFlexGroupSite) : '';
-      let site_title = defaultSite_title || customSite_title || customFlexSite_title;
-      let domain = isDefaultSite || isCustomSite || isCustomFlexGroupSite;
-      if (domain && site_title) {
-        queueSiteRuleUpdate(async () => {
-          const sites = {...optionSites};
-          if (enabledSites.includes(domain)) {
-            const title = Object.keys(sites).find(key => compareKey(key, site_title));
-            if (title)
-              delete sites[title];
-          } else {
-            sites[site_title] = domain;
-          }
-          const result = await applySiteConfiguration(sites, updatedSites, {sites});
-          if (result.ok)
-            await ext_api.tabs.reload(tabs[0].id, {bypassCache: true});
-          return result;
-        });
-      }
+async function site_switch() {
+  const [tab] = await ext_api.tabs.query({active: true, currentWindow: true});
+  const currentUrl = tab?.url;
+  if (!currentUrl || !/^https?:/.test(currentUrl))
+    return {ok: false};
+  await siteSettingsReady;
+  if (matchUrlDomain(excludedSites, currentUrl))
+    return {ok: false};
+  let isDefaultSite = matchUrlDomain(defaultSites_grouped_domains, currentUrl);
+  if (!isDefaultSite) {
+    let isDefaultSiteGroup = matchUrlDomain(defaultSites_domains, currentUrl);
+    if (isDefaultSiteGroup)
+      isDefaultSite = Object.keys(grouped_sites).find(key => grouped_sites[key].includes(isDefaultSiteGroup));
+  }
+  if (!isDefaultSite) {
+    let sites_updated_domains_new = Object.values(updatedSites).filter(x => x.domain && !defaultSites_domains.includes(x.domain)).map(x => x.domain);
+    let isUpdatedSite = matchUrlDomain(sites_updated_domains_new, currentUrl);
+    if (!isUpdatedSite) {
+      let sites_updated_group_domains_new = Object.values(updatedSites).filter(x => x.group).map(x => x.group.filter(y => !defaultSites_domains.includes(y))).flat();
+      let isUpdatedSite_group = matchUrlDomain(sites_updated_group_domains_new, currentUrl);
+      if (isUpdatedSite_group)
+        isUpdatedSite = Object.values(updatedSites).filter(x => x.group && x.group.includes(isUpdatedSite_group)).map(x => x.domain)[0];
     }
-  });
+    if (isUpdatedSite)
+      isDefaultSite = isUpdatedSite;
+  }
+  let defaultSite_title = isDefaultSite ? Object.keys(defaultSites).find(key => defaultSites[key].domain === isDefaultSite) : '';
+  let isCustomSite = matchUrlDomain(customSites_domains, currentUrl);
+  let customSite_title = isCustomSite ? Object.keys(customSites).find(key => customSites[key].domain === isCustomSite || (customSites[key].group && customSites[key].group.split(',').includes(isCustomSite))) : '';
+  if (isCustomSite && customSite_title && customSites[customSite_title].domain !== isCustomSite)
+    isCustomSite = customSites[customSite_title].domain;
+  let isCustomFlexSite = matchUrlDomain(custom_flex_domains, currentUrl);
+  let isCustomFlexGroupSite = isCustomFlexSite ? Object.keys(custom_flex).find(key => custom_flex[key].includes(isCustomFlexSite)) : '';
+  let customFlexSite_title = isCustomFlexGroupSite ? Object.keys(defaultSites).find(key => defaultSites[key].domain === isCustomFlexGroupSite) : '';
+  let site_title = defaultSite_title || customSite_title || customFlexSite_title;
+  let domain = isDefaultSite || isCustomSite || isCustomFlexGroupSite;
+  if (domain && site_title) {
+    return queueSiteRuleUpdate(async () => {
+      const sites = {...optionSites};
+      if (enabledSites.includes(domain)) {
+        const title = Object.keys(sites).find(key => compareKey(key, site_title));
+        if (title)
+          delete sites[title];
+      } else {
+        sites[site_title] = domain;
+      }
+      const result = await applySiteConfiguration(sites, updatedSites, {sites});
+      if (result.ok)
+        await ext_api.tabs.reload(tab.id, {bypassCache: true}).catch(() => {});
+      return result;
+    });
+  }
+  return {ok: false};
+}
+
+async function getActiveSiteStatus() {
+  await siteSettingsReady;
+  await ruleUpdates;
+  const [tab] = await ext_api.tabs.query({active: true, currentWindow: true});
+  if (!tab?.url || !/^https?:/.test(tab.url))
+    return {available: false};
+
+  const url = new URL(tab.url);
+  const domain = matchDomain(defaultSites_domains, url.hostname) ||
+    matchDomain(customSites_domains, url.hostname) ||
+    matchDomain(updatedSites_domains_new, url.hostname) ||
+    matchDomain(custom_flex_domains, url.hostname);
+  const selected = enabledSites.includes(domain);
+  const excluded = !!matchDomain(excludedSites, url.hostname);
+  const rules = {registered: 0, skipped: 0, reduced: 0, headersSkipped: 0};
+  for (const result of ruleResults.values()) {
+    if (result.domain && matchDomain(result.domain, url.hostname)) {
+      rules.registered += Number(result.installed > 0);
+      rules.skipped += Number(!result.installed);
+      rules.headersSkipped += Number(result.prepared && !result.installed);
+      rules.reduced += Number(result.reduced);
+    }
+  }
+  let access;
+  try {
+    access = await ext_api.permissions.contains({origins: [url.protocol + '//' + url.hostname + '/*']});
+  } catch {
+    access = null;
+  }
+  return {
+    available: true, host: url.hostname, domain, access, excluded, selected,
+    enabled: isSiteEnabled(tab), rules
+  };
 }
 
 function remove_cookies_fn(domainVar, exclusions = false) {
@@ -2007,13 +2136,31 @@ ext_api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   } else
     custom_flex_not_domains.push(custom_domain);
   }
-  if (message.request === 'site_switch') {
-    site_switch();
+  if (message.request === 'site_switch' &&
+      sender.url?.split(/[?#]/)[0] === ext_api.runtime.getURL('options/popup.html')) {
+    site_switch().then(sendResponse, () => sendResponse({ok: false}));
+    return true;
+  }
+  if (message.request === 'save_custom_site_settings' &&
+      sender.url?.split(/[?#]/)[0] === ext_api.runtime.getURL('options/options_custom.html')) {
+    saveCustomSiteSettings(message.sites).then(sendResponse);
+    return true;
+  }
+  if (message.request === 'save_excluded_site_settings' &&
+      sender.url?.split(/[?#]/)[0] === ext_api.runtime.getURL('options/options_excluded.html')) {
+    saveExcludedSiteSettings(message.entries).then(sendResponse);
+    return true;
   }
   if (message.request === 'save_site_selection' &&
       sender.url?.split(/[?#]/)[0] === ext_api.runtime.getURL('options/options.html')) {
-    queueSiteRuleUpdate(() => applySiteConfiguration(message.sites, updatedSites, {sites: message.sites}))
-      .then(sendResponse);
+    queueSiteRuleUpdate(() => {
+      const sites = {...message.sites};
+      for (const [title, rule] of Object.entries(customSites)) {
+        if (Object.hasOwn(sites, title) && !Object.hasOwn(defaultSites, title))
+          sites[title] = rule.domain;
+      }
+      return applySiteConfiguration(sites, updatedSites, {sites});
+    }).then(sendResponse);
     return true;
   }
   if (message.request === 'check_sites_updated') {
@@ -2036,32 +2183,10 @@ ext_api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     checkUpstreamVersionWhenDue().then(sendResponse, () => sendResponse({ok: false}));
     return true;
   }
-  if (message.request === 'popup_show_toggle') {
-    ext_api.tabs.query({
-      active: true,
-      currentWindow: true
-    }, function (tabs) {
-      if (tabs && tabs[0] && /^http/.test(tabs[0].url)) {
-        let currentUrl = tabs[0].url;
-        let domain;
-        let isExcludedSite = matchUrlDomain(excludedSites, currentUrl);
-        if (!isExcludedSite) {
-          let isDefaultSite = matchUrlDomain(defaultSites_domains, currentUrl);
-          let isCustomSite = matchUrlDomain(customSites_domains, currentUrl);
-          let isUpdatedSite = matchUrlDomain(updatedSites_domains_new, currentUrl);
-          let isCustomFlexSite = matchUrlDomain(custom_flex_domains, currentUrl);
-          domain = isDefaultSite || isCustomSite || isUpdatedSite || isCustomFlexSite;
-          if (domain)
-            ext_api.runtime.sendMessage({
-              msg: "popup_show_toggle",
-              data: {
-                domain: domain,
-                enabled: enabledSites.includes(domain)
-              }
-            })
-        }
-      }
-    })
+  if (message.request === 'get_active_site_status' &&
+      sender.url?.split(/[?#]/)[0] === ext_api.runtime.getURL('options/popup.html')) {
+    getActiveSiteStatus().then(sendResponse, () => sendResponse({available: false}));
+    return true;
   }
   if (message.request === 'refreshCurrentTab') {
     ext_api.tabs.reload(sender.tab.id, {bypassCache: true});

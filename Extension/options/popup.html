@@ -8,6 +8,7 @@
   <style>
     body {text-align: center;}
     div {margin: 10px;}
+    #active-site {margin: 10px; text-align: left; overflow-wrap: anywhere;}
   </style>
 </head>
 <body style="width:300px">
@@ -21,6 +22,10 @@
 <button id="clear_cookies" title="clear cookies (and local storage) for current site">clear site-cookies<br>(& ask permission)</button>
 <button id="button-close" title="close popup">close</button></div>
 <div><span id="version_new"></span></div>
+<details id="active-site" open hidden>
+  <summary id="active-site-summary"></summary>
+  <div id="active-site-details" role="status"></div>
+</details>
 <div><span>* for unlisted sites: first clear cookies for site (X = no fix) & block general paywall-scripts (in options) or use custom sites/reader view</span></div>
 <div><span id="archive"></span></div>
 <script id="popup" src="version.js"></script>

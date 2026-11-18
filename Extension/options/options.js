@@ -103,7 +103,7 @@ function renderOptions() {
         inputEl.type = 'checkbox';
         inputEl.dataset.key = key;
         inputEl.dataset.value = domain;
-        inputEl.checked = Object.keys(sites).some(title => compareKey(title, key)) && !sites_excluded.includes(domain);
+        inputEl.checked = Object.keys(sites).some(title => compareKey(title, key));
         if (domain !== '###') {
           labelEl.appendChild(inputEl);
         } else {
@@ -217,9 +217,11 @@ async function changeSiteRules(event) {
     if (!result?.ok) {
       const explanation = result?.needsPermission
         ? 'Allow access to gitflic.ru in Safari’s extension settings to check online rules.'
-        : result?.ruleApplyFailed
-          ? 'Safari rejected the network rules. Your previous rules are still saved.'
-          : 'Could not update site rules. Your previous rules are still saved.';
+        : result?.superseded
+          ? 'A newer rule update took priority.'
+          : result?.ruleApplyFailed
+            ? 'Safari rejected the network rules. Your previous rules are still saved.'
+            : 'Could not update site rules. Your previous rules are still saved.';
       return showUpdateError(explanation);
     }
     location.reload();
@@ -244,6 +246,10 @@ function renderSafariRuleReport(report) {
     messages.push('Unsupported regex rules: ' + report.unsupported);
   if (report?.quotaSkipped)
     messages.push('Translations skipped at Safari’s rule limit: ' + report.quotaSkipped);
+  if (report?.headersDropped)
+    messages.push('Header rules skipped: ' + report.headersDropped);
+  if (report?.headersReduced)
+    messages.push('Header rules partially applied: ' + report.headersReduced);
   status.textContent = messages.join(' · ');
   status.hidden = messages.length === 0;
 }
@@ -253,6 +259,19 @@ ext_api.storage.onChanged.addListener((changes, area) => {
     renderSafariRuleReport(changes.safariRuleReport.newValue);
 });
 ext_api.storage.local.get('safariRuleReport').then(({safariRuleReport}) => renderSafariRuleReport(safariRuleReport));
+
+function renderSavedSettingProblems(problems) {
+  const status = document.getElementById('saved-setting-problems');
+  const entries = [...(problems?.custom ?? []), ...(problems?.excluded ?? [])];
+  status.textContent = entries.length ? 'Saved entries Safari could not apply: ' + entries.join(' · ') : '';
+  status.hidden = !entries.length;
+}
+
+ext_api.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.safariSettingProblems)
+    renderSavedSettingProblems(changes.safariSettingProblems.newValue);
+});
+ext_api.storage.local.get('safariSettingProblems').then(({safariSettingProblems}) => renderSavedSettingProblems(safariSettingProblems));
 
 function compareKey(firstStr, secondStr) {
   return firstStr.toLowerCase().replace(/\s\(.*\)/, '') === secondStr.toLowerCase().replace(/\s\(.*\)/, '');
