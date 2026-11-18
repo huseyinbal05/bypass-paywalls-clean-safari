@@ -228,6 +228,25 @@ async function changeSiteRules(event) {
   }
 }
 
+function renderSafariRuleReport(report) {
+  const status = document.getElementById('safari-rule-status');
+  const messages = [];
+  if (report?.translated)
+    messages.push('Translated for Safari: ' + report.translated);
+  if (report?.unsupported)
+    messages.push('Unsupported regex rules: ' + report.unsupported);
+  if (report?.quotaSkipped)
+    messages.push('Translations skipped at Safari’s rule limit: ' + report.quotaSkipped);
+  status.textContent = messages.join(' · ');
+  status.hidden = messages.length === 0;
+}
+
+ext_api.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.safariRuleReport)
+    renderSafariRuleReport(changes.safariRuleReport.newValue);
+});
+ext_api.storage.local.get('safariRuleReport').then(({safariRuleReport}) => renderSafariRuleReport(safariRuleReport));
+
 function compareKey(firstStr, secondStr) {
   return firstStr.toLowerCase().replace(/\s\(.*\)/, '') === secondStr.toLowerCase().replace(/\s\(.*\)/, '');
 }

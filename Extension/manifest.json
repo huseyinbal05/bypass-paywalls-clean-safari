@@ -2,6 +2,7 @@
   "background": {
     "scripts": [
       "sites.js",
+      "lib/safari-rule-translator.js",
       "background.js"
     ]
   },

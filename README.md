@@ -14,5 +14,8 @@ Safari removes temporary extensions after 24 hours or when it quits. [Apple’s 
 ## Compatibility
 
 - Safari applies the bundled site rules when you grant website access. WebKit rejects some upstream rule expressions and arbitrary request headers. Safari also lacks Chrome’s immediate script-injection option. These differences can affect individual sites. [Apple’s network rules documentation](https://developer.apple.com/documentation/safariservices/blocking-content-with-your-safari-web-extension) · [WebKit header limitation](https://bugs.webkit.org/show_bug.cgi?id=290922) · [Apple’s script compatibility notes](https://developer.apple.com/documentation/safariservices/assessing-your-safari-web-extension-s-browser-compatibility)
+- The same translator handles bundled, custom, and upstream blocking rules. It splits unquantified regex alternatives when Safari accepts every branch and keeps the original rule scope. Options shows how many source rules translated and how many remain unsupported.
 - **Options → Check online site rules** fetches the upstream rules from GitFlic. Enable **Check for online rule updates at startup** in Options to check automatically. **Reload bundled site rules** restores the included snapshot. **Opt-in → Upstream version notices** can check for newer upstream releases. Install a newer Safari build to update the extension itself.
 - The extension requests unlimited local storage because WebKit rejected saving a smaller site list under its standard quota during testing. Settings stay in Safari’s extension storage.
+
+Run the translator tests with `node --test test/safari-rule-translator.test.cjs`.

@@ -389,26 +389,20 @@ async function applySafariRules(requestApi, rules, removeRuleIds) {
 function updateSessionRules(rules, replaceAll = false) {
   sessionRulesUpdate = sessionRulesUpdate.then(async () => {
     const requestApi = ext_api.declarativeNetRequest;
-    const regexChecks = new Map();
-    const compatibleRules = await Promise.all(rules.map(async rule => {
-      const regex = rule.condition.regexFilter;
-      if (regex) {
-        if (!regexChecks.has(regex))
-          regexChecks.set(regex, requestApi.isRegexSupported({regex, isCaseSensitive: false}));
-        if (!(await regexChecks.get(regex)).isSupported)
-          return null;
-      }
-      return rule;
-    }));
-    const addRules = compatibleRules.filter(Boolean);
-    if (addRules.length !== rules.length)
-      console.info('Safari skipped ' + (rules.length - addRules.length) + ' unsupported network rules.');
     const existingRules = await requestApi.getSessionRules();
-    const newIds = new Set(rules.map(rule => rule.id));
-    const removeRuleIds = existingRules
-      .filter(rule => replaceAll || newIds.has(rule.id))
-      .map(rule => rule.id);
+    const sourceIds = new Set(rules.map(rule => rule.id));
+    const retainedRules = [];
+    const removeRuleIds = [];
+    for (const rule of existingRules) {
+      if (replaceAll || sourceIds.has(safariSourceRuleId(rule.id)))
+        removeRuleIds.push(rule.id);
+      else
+        retainedRules.push(rule);
+    }
+    const {addRules, report} = await prepareSafariSessionRules(rules, requestApi, retainedRules);
     await applySafariRules(requestApi, addRules, removeRuleIds);
+    if (replaceAll)
+      await ext_api.storage.local.set({safariRuleReport: report});
   }).catch(error => console.warn('Could not apply Safari network rules:', error));
   return sessionRulesUpdate;
 }
