@@ -1,0 +1,7 @@
+{
+  "Safari network test": {
+    "domain": "localhost",
+    "allow_cookies": 1,
+    "block_regex_general": "^http:\\/\\/localhost:8765\\/fixture-(green|blue)\\.js$"
+  }
+}
