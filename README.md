@@ -11,6 +11,10 @@ This macOS Safari Web Extension ports version **4.4.9.6** of [Bypass Paywalls Cl
 
 Safari removes temporary extensions after 24 hours or when it quits. [Apple’s installation guide](https://developer.apple.com/documentation/safariservices/building-and-testing-a-safari-web-extension)
 
+## Build the macOS app
+
+With Xcode installed, run `./script/build_and_run.sh --build-only`. The script uses Apple's Safari Web Extension Packager and creates `build/Bypass Paywalls Clean for Safari.zip`. Expand it locally, then open the app. In Safari, turn on **Settings → Developer → Allow unsigned extensions**, then enable the extension under **Settings → Extensions**. Safari may require you to re-enable unsigned extensions after a restart. Run `./script/build_and_run.sh` to build and launch a local copy directly. [Apple’s packaging guide](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari)
+
 ## Compatibility
 
 - Safari applies the bundled site rules when you grant website access. WebKit rejects some upstream rule expressions and arbitrary request headers. Safari also lacks Chrome’s immediate script-injection option. These differences can affect individual sites. [Apple’s network rules documentation](https://developer.apple.com/documentation/safariservices/blocking-content-with-your-safari-web-extension) · [WebKit header limitation](https://bugs.webkit.org/show_bug.cgi?id=290922) · [Apple’s script compatibility notes](https://developer.apple.com/documentation/safariservices/assessing-your-safari-web-extension-s-browser-compatibility)
