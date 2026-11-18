@@ -1,31 +1,35 @@
 var ext_api = browser;
 
-// Saves options to ext_api.storage
-function save_options(event) {
-  var inputEls = document.querySelectorAll('#bypass_sites input');
-  var sites = {};
-  
-  var sites = Array.from(inputEls).reduce(function (memo, inputEl) {
-    if (inputEl.checked) {
-      memo[inputEl.dataset.key] = inputEl.dataset.value;
+// Save the selection only after Safari applies the corresponding network rules.
+async function save_options() {
+  const inputs = Array.from(document.querySelectorAll('#bypass_sites input'));
+  const sites = Object.fromEntries(inputs.filter(input => input.checked)
+    .map(input => [input.dataset.key, input.dataset.value]));
+  const buttons = document.querySelectorAll('#save, #save_top');
+  const error = document.getElementById('error');
+  error.textContent = '';
+  for (const button of buttons)
+    button.disabled = true;
+
+  try {
+    const result = await ext_api.runtime.sendMessage({request: 'save_site_selection', sites});
+    if (!result?.ok) {
+      error.textContent = result?.ruleApplyFailed
+        ? 'Safari rejected the network rules. Your previous selections are still saved.'
+        : 'Could not save site selections.';
+      return;
     }
-    return memo;
-  }, {});
-  
-  ext_api.storage.local.set({
-    sites: sites
-  }, function () {
-    // Update status to let user know options were saved.
-    if (event) {
-      var status_label = document.querySelectorAll('[id^="status"]');
-      for (let status of status_label) {
-        status.textContent = 'Options saved.';
-        setTimeout(function () {
-          status.textContent = '';
-        }, 800);
-      }
+
+    for (const status of document.querySelectorAll('[id^="status"]')) {
+      status.textContent = 'Options saved.';
+      setTimeout(() => { status.textContent = ''; }, 800);
     }
-  });
+  } catch (failure) {
+    error.textContent = 'Could not save site selections.';
+  } finally {
+    for (const button of buttons)
+      button.disabled = false;
+  }
 }
 
 // Restores checkbox input states using the preferences stored in ext_api.storage.
@@ -213,12 +217,14 @@ async function changeSiteRules(event) {
     if (!result?.ok) {
       const explanation = result?.needsPermission
         ? 'Allow access to gitflic.ru in Safari’s extension settings to check online rules.'
-        : 'Could not update site rules. Your previous rules are still available.';
+        : result?.ruleApplyFailed
+          ? 'Safari rejected the network rules. Your previous rules are still saved.'
+          : 'Could not update site rules. Your previous rules are still saved.';
       return showUpdateError(explanation);
     }
     location.reload();
   } catch (error) {
-    showUpdateError('Could not update site rules. Your previous rules are still available.');
+    showUpdateError('Could not update site rules. Your previous rules are still saved.');
   }
 
   function showUpdateError(message) {
@@ -230,6 +236,8 @@ async function changeSiteRules(event) {
 function renderSafariRuleReport(report) {
   const status = document.getElementById('safari-rule-status');
   const messages = [];
+  if (report?.applyFailed)
+    messages.push('Safari could not apply the latest network rules.');
   if (report?.translated)
     messages.push('Translated for Safari: ' + report.translated);
   if (report?.unsupported)
