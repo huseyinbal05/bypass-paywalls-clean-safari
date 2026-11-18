@@ -1,5 +1,5 @@
 //'use strict';
-var ext_api = (typeof browser === 'object') ? browser : chrome;
+var ext_api = globalThis.browser || globalThis.chrome || {};
 
 if (matchDomain('gitflic.ru')) {
   if (window.location.pathname.startsWith('/project/magnolia1234/bpc_uploads') && document.head) {

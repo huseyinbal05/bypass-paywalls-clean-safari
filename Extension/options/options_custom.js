@@ -1,4 +1,4 @@
-var ext_api = chrome || browser;
+var ext_api = browser;
 var manifestData = ext_api.runtime.getManifest();
 var navigator_ua = navigator.userAgent;
 var navigator_ua_mobile = navigator_ua.toLowerCase().includes('mobile');

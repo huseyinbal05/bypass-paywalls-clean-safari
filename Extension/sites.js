@@ -8,7 +8,7 @@ var defaultSites = {
   "Enable new sites by default": {
     domain: "#options_enable_new_sites"
   },
-  "Check for update rules at startup": {
+  "Check for online rule updates at startup": {
     domain: "#options_optin_update_rules"
   },
   "* Default sites": {
@@ -3649,27 +3649,22 @@ var defaultSites = {
   },
 }
 
-var ext_api = chrome || browser;
-var manifestData = ext_api.runtime.getManifest();
-var ext_chromium = !!manifestData.key;
-if (ext_chromium) {
-  var nyp_title = 'New York Post';
-  defaultSites[nyp_title] = {
-    domain: "nypost.com",
-    group: [
-      "nypost.com",
-      "nypost.djservices.io"
-    ],
-    allow_cookies: 1,
-    block_regex: /\.nypost\.com\/zephr\/feature/,
-    exception: [{
-        domain: "nypost.djservices.io",
-        allow_cookies: 1,
-        headers_custom: defaultSites[nyp_title]['cs_param']
-      }
-    ]
-  };
-}
+var nyp_title = 'New York Post';
+defaultSites[nyp_title] = {
+  domain: "nypost.com",
+  group: [
+    "nypost.com",
+    "nypost.djservices.io"
+  ],
+  allow_cookies: 1,
+  block_regex: /\.nypost\.com\/zephr\/feature/,
+  exception: [{
+      domain: "nypost.djservices.io",
+      allow_cookies: 1,
+      headers_custom: defaultSites[nyp_title]['cs_param']
+    }
+  ]
+};
 
 var defaultSites_grouped_domains = Object.values(defaultSites).filter(function (value) {
     return (value.hasOwnProperty('domain') && value.domain !== '###');

@@ -1,5 +1,5 @@
 //'use strict';
-var ext_api = (typeof browser === 'object') ? browser : chrome;
+var ext_api = globalThis.browser || globalThis.chrome || {};
 
 var hostname = window.location.hostname;
 

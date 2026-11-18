@@ -7,6 +7,7 @@
     <title>Bypass Paywalls Clean (opt-in)</title>
     <link rel="stylesheet" href="../options_all.css"/>
     <link rel="stylesheet" href="opt-in.css"/>
+    <script src="../upstream.js"></script>
     <script src="opt-in.js"></script>
   </head>
 
@@ -22,17 +23,14 @@
       <div id="custom-container">
         <button id="custom-enable">Enable</button>
         <button id="custom-disable">Disable</button>
-        <span id="mv3-remove-perm-msg" style="color: red;">
       </div>
     </div>
     <div id="update-prompt">
-      <p><strong>check update opt-in</strong></p>
-      <p>Check for update of version (on startup and when opening options):</br>
-      <p>check update enabled: <span id="update-enabled"></span></p>
-      <div id="update-container">
-        <button id="update-enable">Enable</button>
-        <button id="update-disable">Disable</button>
-      </div>
+      <p><strong>Upstream version notices</strong></p>
+      <p>Check GitFlic for newer upstream releases. Installing a newer Safari build is a separate step.</p>
+      <label><input type="checkbox" id="update-enabled"> Check at startup</label>
+      <button type="button" id="update-check">Check now</button>
+      <p id="update-status" role="status"></p>
     </div>
     <div id="fetch-prompt">
       <p><strong>fetch consent opt-in</strong></p>

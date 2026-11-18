@@ -1,4 +1,4 @@
-var ext_api = chrome || browser;
+var ext_api = browser;
 
 // Saves options to ext_api.storage
 function save_options(event) {
@@ -203,14 +203,29 @@ function closeButton() {
   window.close();
 }
 
-function check_sites_updated() {
-  ext_api.runtime.sendMessage({request: 'check_sites_updated'});
-  location.reload();
-}
+async function changeSiteRules(event) {
+  const button = event.currentTarget;
+  const errorMessage = document.getElementById('error');
+  button.disabled = true;
+  try {
+    if (button.id === 'check_online_rules' && !await requestUpstreamAccess())
+      return showUpdateError('Allow access to gitflic.ru in Safari’s extension settings to check online rules.');
+    const result = await ext_api.runtime.sendMessage({request: button.id});
+    if (!result?.ok) {
+      const explanation = result?.needsPermission
+        ? 'Allow access to gitflic.ru in Safari’s extension settings to check online rules.'
+        : 'Could not update site rules. Your previous rules are still available.';
+      return showUpdateError(explanation);
+    }
+    location.reload();
+  } catch (error) {
+    showUpdateError('Could not update site rules. Your previous rules are still available.');
+  }
 
-function clear_sites_updated() {
-  ext_api.runtime.sendMessage({request: 'clear_sites_updated'});
-  location.reload();
+  function showUpdateError(message) {
+    errorMessage.textContent = message;
+    button.disabled = false;
+  }
 }
 
 function compareKey(firstStr, secondStr) {
@@ -230,6 +245,7 @@ document.getElementById('save_top').addEventListener('click', save_options);
 document.getElementById('select-all').addEventListener('click', selectAll);
 document.getElementById('select-none').addEventListener('click', selectNone);
 document.getElementById('button-close').addEventListener('click', closeButton);
-document.getElementById('check_sites_updated').addEventListener('click', check_sites_updated);
-document.getElementById('clear_sites_updated').addEventListener('click', clear_sites_updated);
+document.getElementById('check_online_rules').addEventListener('click', changeSiteRules);
+document.getElementById('check_sites_updated').addEventListener('click', changeSiteRules);
+document.getElementById('clear_sites_updated').addEventListener('click', changeSiteRules);
 document.getElementById('search').addEventListener('input', handleSearch);

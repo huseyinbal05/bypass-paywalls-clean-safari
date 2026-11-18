@@ -1,10 +1,5 @@
 //"use strict";
-var ext_api = chrome || browser;
-var ext_chromium = window.navigator.userAgent.toLowerCase().includes('chrome');
-if (ext_api.runtime && ext_api.storage) {
-  var manifestData = ext_api.runtime.getManifest();
-  ext_chromium = !!manifestData.key;
-}
+var ext_api = globalThis.browser || globalThis.chrome || {};
 var mobile = window.navigator.userAgent.toLowerCase().includes('mobile');
 var domain;
 var func_post;
@@ -633,9 +628,9 @@ function replaceDomElementExt(url, proxy, base64, selector, text_fail = '', sele
     if (archive_match && document.body)
       document.body.firstChild.before(archiveLink(window.location.href));
     return;
-  } else if (proxy && !ext_chromium && !bg2csData_fetch) { //fetch consent (Firefox only)
+  } else if (proxy && !bg2csData_fetch) {
     window.setTimeout(function () {
-      header_nofix(article, '', 'BPC > opt-in for consent to fetch site content (by external url-request).\r\nSee options > opt-in (new Mozilla Firefox \'data transmission\' consent requirement).');
+      header_nofix(article, '', 'BPC > opt-in for consent to fetch site content (by external url-request).\r\nSee Options > Opt-in.');
       if (archive_match)
         article.before(archiveLink(window.location.href));
     }, 1000);

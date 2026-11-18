@@ -1,10 +1,5 @@
-var ext_api = chrome || browser;
+var ext_api = browser;
 var manifestData = ext_api.runtime.getManifest();
-var ext_chromium = !!manifestData.key;
-var ext_manifest_version = manifestData.manifest_version;
-var navigator_ua = navigator.userAgent;
-var navigator_ua_mobile = navigator_ua.toLowerCase().includes('mobile');
-var chrome_android_browser = navigator_ua_mobile && ext_chromium;
 var custom_switch = ((manifestData.optional_permissions && manifestData.optional_permissions.length) || (manifestData.optional_host_permissions && manifestData.optional_host_permissions.length));
 
 window.addEventListener("load", function () {
@@ -21,7 +16,6 @@ window.addEventListener("load", function () {
     ext_api.storage.local.get("optIn", function (result) {
         opt_in_enabled.innerText = result.optIn ? 'YES' : 'NO';
     });
-    var mv3_remove_perm_msg = document.getElementById('mv3-remove-perm-msg');
 
     document.getElementById("optin-enable").addEventListener("click", function () {
         ext_api.storage.local.set({
@@ -50,13 +44,6 @@ window.addEventListener("load", function () {
         }
     });
 
-    var custom_prompt = document.getElementById('custom-prompt');
-    if (chrome_android_browser) {
-      var android_span = document.createElement('span');
-      android_span.innerText = '* to enable the custom sites opt-in on Android you may need to use the android-custom crx-release.';
-      custom_prompt.appendChild(android_span);
-    }
-
     if (custom_switch) {
 
     document.querySelector('#custom-enable').addEventListener('click', function (event) {
@@ -68,8 +55,6 @@ window.addEventListener("load", function () {
                 ext_api.storage.local.set({
                     "customOptIn": true
                 });
-                if (ext_manifest_version === 3)
-                  mv3_remove_perm_msg.innerText = '';
             } else {
                 custom_enabled.innerText = 'NO';
             }
@@ -88,10 +73,7 @@ window.addEventListener("load", function () {
                 ext_api.storage.local.set({
                     "customOptIn": false
                 });
-                if (ext_manifest_version === 3) {
-                  mv3_remove_perm_msg.innerText = 'Extension will be reloaded to apply changes in optional host permissions.';
-                  ext_api.runtime.reload();
-                }
+
             }
             ext_api.storage.local.set({
                 "customShown": true
@@ -101,26 +83,52 @@ window.addEventListener("load", function () {
 
     }// custom_switch
 
-    var update_enabled = document.getElementById('update-enabled');
-    ext_api.storage.local.get({optInUpdate: true}, function (result) {
-        update_enabled.innerText = result.optInUpdate ? 'YES' : 'NO';
+    const updateEnabled = document.getElementById('update-enabled');
+    const updateCheck = document.getElementById('update-check');
+    const updateStatus = document.getElementById('update-status');
+    const permissionMessage = 'Allow access to gitflic.ru in Safari’s extension settings to check for updates.';
+
+    ext_api.storage.local.get({optInUpdate: false}).then(({optInUpdate}) => {
+        updateEnabled.checked = optInUpdate;
     });
 
-    document.getElementById("update-enable").addEventListener("click", function () {
-        ext_api.storage.local.set({
-            "optInUpdate": true
-        });
-        update_enabled.innerText = 'YES';
+    updateEnabled.addEventListener('change', async () => {
+        const enabled = updateEnabled.checked;
+        updateEnabled.disabled = true;
+        try {
+            if (enabled && !await requestUpstreamAccess()) {
+                updateEnabled.checked = false;
+                updateStatus.textContent = permissionMessage;
+                return;
+            }
+            await ext_api.storage.local.set({optInUpdate: enabled});
+            updateStatus.textContent = enabled ? 'Startup checks enabled.' : 'Startup checks disabled.';
+        } catch (error) {
+            updateEnabled.checked = !enabled;
+            updateStatus.textContent = 'Could not save the update preference.';
+        } finally {
+            updateEnabled.disabled = false;
+        }
     });
 
-    document.getElementById("update-disable").addEventListener("click", function () {
-        ext_api.storage.local.set({
-            "optInUpdate": false
-        });
-        update_enabled.innerText = 'NO';
+    updateCheck.addEventListener('click', async () => {
+        updateCheck.disabled = true;
+        try {
+            if (!await requestUpstreamAccess()) {
+                updateStatus.textContent = permissionMessage;
+                return;
+            }
+            updateStatus.textContent = 'Checking for updates…';
+            const result = await ext_api.runtime.sendMessage({request: 'check_upstream_version'});
+            updateStatus.textContent = result?.ok
+                ? (result.newerVersion ? 'Upstream version ' + result.newerVersion + ' is available.' : 'This build matches the latest upstream version.')
+                : (result?.needsPermission ? permissionMessage : 'Could not check for upstream updates.');
+        } catch (error) {
+            updateStatus.textContent = 'Could not check for upstream updates.';
+        } finally {
+            updateCheck.disabled = false;
+        }
     });
-
-    if (!ext_chromium) { // fetch consent (Firefox only)
 
     var fetch_enabled = document.getElementById('fetch-enabled');
     ext_api.storage.local.get("optInFetch", function (result) {
@@ -143,10 +151,5 @@ window.addEventListener("load", function () {
         fetch_enabled.innerText = 'NO';
     });
 
-    } else {
-      let fetch_prompt = document.querySelector('div#fetch-prompt');
-      if (fetch_prompt)
-        fetch_prompt.style = 'display: none';
-    }
 
 });

@@ -1,4 +1,4 @@
-var ext_api = chrome || browser;
+var ext_api = browser;
 
 // Saves options to ext_api.storage
 function save_options() {

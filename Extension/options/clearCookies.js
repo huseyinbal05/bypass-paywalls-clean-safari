@@ -1,4 +1,4 @@
-var ext_api = chrome || browser;
+var ext_api = browser;
 
 try {
   window.localStorage.clear();
