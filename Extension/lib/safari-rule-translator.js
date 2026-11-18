@@ -136,6 +136,25 @@ function safariSourceRuleId(id) {
   return Math.floor((id - 1) / safariRegexBranchLimit) + 1;
 }
 
+function filterSafariRequestHeaderRules(rules, unsupportedHeaders) {
+  return rules.flatMap(rule => {
+    const original = rule.action.requestHeaders;
+    if (!original)
+      return [rule];
+
+    const requestHeaders = original.filter(({header}) => !unsupportedHeaders.has(header.toLowerCase()));
+    if (!requestHeaders.length)
+      return [];
+    if (requestHeaders.length === original.length)
+      return [rule];
+    // The Washington Post closed the connection in WebKit when its bundled
+    // header rule was only partially applied. Leave the browser's headers alone.
+    if (rule.condition.urlFilter === '||washingtonpost.com')
+      return [];
+    return [{...rule, action: {...rule.action, requestHeaders}}];
+  });
+}
+
 async function prepareSafariSessionRules(rules, requestApi, retainedRules) {
   const regexChecks = new Map();
   function supportsRegex(regex, isCaseSensitive) {

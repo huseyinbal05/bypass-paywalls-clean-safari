@@ -6,9 +6,9 @@ const {runInNewContext} = require('node:vm');
 
 const translator = runInNewContext(
   readFileSync(join(__dirname, '../Extension/lib/safari-rule-translator.js'), 'utf8') +
-  '\n({rewriteSafariRegex, prepareSafariSessionRules, safariSourceRuleId})'
+  '\n({rewriteSafariRegex, prepareSafariSessionRules, safariSourceRuleId, filterSafariRequestHeaderRules})'
 );
-const {rewriteSafariRegex, prepareSafariSessionRules, safariSourceRuleId} = translator;
+const {rewriteSafariRegex, prepareSafariSessionRules, safariSourceRuleId, filterSafariRequestHeaderRules} = translator;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 test('expands nested alternatives while retaining URL anchors and scope', () => {
@@ -150,4 +150,21 @@ test('retains direct rules and skips whole expansions when the browser limit is 
   const result = await prepareSafariSessionRules([rule(1, '(a|b)'), rule(2, 'direct')], api, [rule(3, 'existing')]);
   assert.deepEqual(Array.from(result.addRules, converted => safariSourceRuleId(converted.id)), [2]);
   assert.deepEqual(plain(result.report), {translated: 0, unsupported: 0, quotaSkipped: 1});
+});
+
+test('keeps normal navigation when Safari rejects part of the Washington Post header rule', () => {
+  const standard = {header: 'Accept-Language', operation: 'set', value: 'en-GB'};
+  const custom = {header: 'X-Fixture-Header', operation: 'set', value: 'fixture'};
+  const washingtonPost = {
+    id: 1,
+    action: {type: 'modifyHeaders', requestHeaders: [standard, custom]},
+    condition: {urlFilter: '||washingtonpost.com'},
+  };
+  const otherSite = {...washingtonPost, id: 2, condition: {urlFilter: '||example.test'}};
+  const block = rule(3, '/fixture.js');
+  const rejected = new Set(['x-fixture-header']);
+  const filtered = filterSafariRequestHeaderRules([washingtonPost, otherSite, block], rejected);
+  assert.deepEqual(plain(filtered), [{...otherSite, action: {...otherSite.action, requestHeaders: [standard]}}, block]);
+  assert.deepEqual(plain(filterSafariRequestHeaderRules([washingtonPost], new Set())), [washingtonPost]);
+  assert.deepEqual(washingtonPost.action.requestHeaders, [standard, custom]);
 });

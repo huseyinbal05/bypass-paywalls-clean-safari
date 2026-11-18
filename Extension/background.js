@@ -399,19 +399,9 @@ var sessionRulesUpdate = Promise.resolve();
 // Safari rejects the entire batch on an unknown header. Remember only the names WebKit rejects.
 const unsupportedRequestHeaders = new Set();
 
-function supportedHeaderRules(rules) {
-  return rules.flatMap(rule => {
-    if (!rule.action.requestHeaders)
-      return [rule];
-    const requestHeaders = rule.action.requestHeaders.filter(({header}) =>
-      !unsupportedRequestHeaders.has(header.toLowerCase()));
-    return requestHeaders.length ? [{...rule, action: {...rule.action, requestHeaders}}] : [];
-  });
-}
-
 async function applySafariRules(requestApi, rules, removeRuleIds) {
   while (true) {
-    const addRules = supportedHeaderRules(rules);
+    const addRules = filterSafariRequestHeaderRules(rules, unsupportedRequestHeaders);
     if (!addRules.length && !removeRuleIds.length)
       return;
     try {
