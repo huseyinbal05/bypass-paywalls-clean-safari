@@ -6,8 +6,10 @@ Post-release
 Remove Australia News Corp
 Remove EUobserver
 Remove L'Express.fr
+Remove Linda.nl
 Remove Magazyn-kuchnia.pl (no paywall)
 Remove Nd.nl
+Remove The Hill Times
 Fix Blaze Media (js)
 Fix Bonnier News Group (fetch from archive.is)
 Fix Challenges.fr (json & js-inline)

@@ -340,7 +340,6 @@
     "*://*.hbvl.be/*",
     "*://*.hd.se/*",
     "*://*.heise.de/*",
-    "*://*.hilltimes.com/*",
     "*://*.hindustantimes.com/*",
     "*://*.historia.fr/*",
     "*://*.historyextra.com/*",
@@ -484,7 +483,6 @@
     "*://*.libelle.nl/*",
     "*://*.liberation-champagne.fr/*",
     "*://*.liberation.fr/*",
-    "*://*.linda.nl/*",
     "*://*.lindependant.fr/*",
     "*://*.literaryreview.co.uk/*",
     "*://*.livelaw.in/*",
@@ -961,5 +959,5 @@
     "*://codebeautify.org/*",
     "*://gitflic.ru/*"
   ],
-  "version": "4.4.9.6"
+  "version": "4.4.9.7"
 }

@@ -9,7 +9,7 @@
     "domain": "theblaze.com",
     "allow_cookies": 1,
     "block_regex": "\\.theblaze\\.com\\/r\\/engagement_static\\/v1\\/web\\.js",
-    "upd_version2": "4.4.9.7"
+    "upd_version": "4.4.9.7"
   },
   "Bonnier News Group": {
     "domain": "###_se_bonnier_group",

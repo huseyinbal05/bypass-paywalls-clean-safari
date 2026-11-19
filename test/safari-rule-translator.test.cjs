@@ -73,6 +73,18 @@ test('leaves ambiguous escapes and oversized repetitions unavailable', () => {
     assert.deepEqual(plain(rewriteSafariRegex(pattern)), [], pattern);
 });
 
+test('does not reinterpret POSIX classes or mistake an escaped bracket for one', () => {
+  for (const pattern of [
+    '/item/[[:alpha:]]{2}$',
+    '/item/[^[:digit:]]{2}$',
+    '/item/[a[:^alpha:]]{2}$',
+  ])
+    assert.deepEqual(plain(rewriteSafariRegex(pattern)), [], pattern);
+  assert.deepEqual(plain(rewriteSafariRegex(String.raw`^[\[:x]\d{2}$`)), [
+    String.raw`^[\[:x][0-9][0-9]$`
+  ]);
+});
+
 function rule(id, regexFilter, type = 'block') {
   return {
     action: {type},
@@ -118,20 +130,80 @@ test('keeps condition fields and has stable source IDs when registering branches
 
 test('drops an entire translation if even one branch fails Safari validation', async () => {
   const api = requestApi(regex => !regex.includes('|') && !regex.includes('beta'));
-  const result = await prepareSafariSessionRules([rule(2, '(alpha|beta)')], api, []);
+  const source = rule(2, '(alpha|beta)');
+  const result = await prepareSafariSessionRules([source], api, []);
   assert.equal(result.addRules.length, 0);
   assert.equal(result.report.unsupported, 1);
+  assert.equal(result.skippedRules[0].rule, source);
+  assert.equal(result.skippedRules[0].reason, 'unsupportedFilter');
 });
 
-test('leaves overlapping header filters unavailable', async () => {
+test('keeps unknown character-class semantics out of the native rule batch', async () => {
+  const sources = [rule(1, '/item/[[:alpha:]]{2}$'), rule(2, '/item/[[:alpha:]]$')];
+  const api = requestApi(regex => {
+    assert.fail('WebKit validation accepts different semantics for ' + regex);
+  });
+  const result = await prepareSafariSessionRules(sources, api, []);
+  assert.equal(result.addRules.length, 0);
+  assert.deepEqual(Array.from(result.skippedRules, ({rule, reason}) => [rule.id, reason]), [
+    [1, 'unsupportedFilter'], [2, 'unsupportedFilter']
+  ]);
+});
+
+test('leaves overlapping append header filters unavailable', async () => {
   const api = requestApi(regex => !regex.includes('|'));
-  const append = rule(1, '(alpha|beta)', 'modifyHeaders');
-  append.action.requestHeaders = [{header: 'Accept-Language', operation: 'append', value: 'en-GB'}];
-  const response = rule(2, '(alpha|beta)', 'modifyHeaders');
-  response.action.responseHeaders = [{header: 'Cache-Control', operation: 'set', value: 'no-store'}];
-  const result = await prepareSafariSessionRules([append, response], api, []);
+  const appendRequest = rule(1, '(alpha|beta)', 'modifyHeaders');
+  appendRequest.action.requestHeaders = [{header: 'Accept-Language', operation: 'append', value: 'en-GB'}];
+  const appendResponse = rule(2, '(alpha|beta)', 'modifyHeaders');
+  appendResponse.action.responseHeaders = [{header: 'Vary', operation: 'append', value: 'Accept-Encoding'}];
+  const result = await prepareSafariSessionRules([appendRequest, appendResponse], api, []);
   assert.equal(result.addRules.length, 0);
   assert.equal(result.report.unsupported, 2);
+});
+
+test('splits idempotent set/remove header rules across supported branches', async () => {
+  const api = requestApi(regex => !/[|{}]/.test(regex) && !regex.includes('\\w'));
+  const pmg = rule(1, String.raw`\.pmg\.be\/((nl\/)?dossier|(fr\/)?fichier)\/`, 'modifyHeaders');
+  pmg.action.responseHeaders = [{header: 'Content-Security-Policy', operation: 'set', value: 'script-src *;'}];
+  const straitsTimes = rule(2, String.raw`\.straitstimes\.com\/(opinion\/|.+(\w+-){3,}.+\?rel=plus)`, 'modifyHeaders');
+  straitsTimes.action.responseHeaders = [{header: 'Content-Security-Policy', operation: 'set', value: 'script-src *;'}];
+  const bizJournals = rule(3, String.raw`\.bizjournals\.com\/.+\/(news|stories)\/.+\.html\?rel=plus`, 'modifyHeaders');
+  bizJournals.action.responseHeaders = [{header: 'Content-Security-Policy', operation: 'set', value: 'script-src *;'}];
+  const {addRules, skippedRules, report} = await prepareSafariSessionRules([pmg, straitsTimes, bizJournals], api, []);
+  assert.equal(skippedRules.length, 0);
+  assert.equal(addRules.length, 6);
+  assert.deepEqual(plain(report), {translated: 3, unsupported: 0, quotaSkipped: 0});
+  assert.deepEqual(Array.from(addRules, converted => safariSourceRuleId(converted.id)), [1, 1, 2, 2, 3, 3]);
+  for (const converted of addRules)
+    assert.deepEqual(plain(converted.action), pmg.action);
+});
+
+test('converts match-all empty-match regexes to urlFilter without calling isRegexSupported', async () => {
+  const api = requestApi(regex => {
+    assert.fail('Should convert match-all regex before WebKit validation: ' + regex);
+  });
+  const serra = {
+    id: 1,
+    priority: 1,
+    action: {
+      type: 'modifyHeaders',
+      responseHeaders: [{header: 'Content-Security-Policy', operation: 'set', value: 'script-src *;'}],
+    },
+    condition: {
+      requestDomains: ['menorca.info'],
+      regexFilter: '^',
+      resourceTypes: ['main_frame', 'sub_frame'],
+    },
+  };
+  const {addRules, skippedRules, report} = await prepareSafariSessionRules([serra], api, []);
+  assert.equal(skippedRules.length, 0);
+  assert.equal(addRules.length, 1);
+  assert.deepEqual(plain(addRules[0].condition), {
+    requestDomains: ['menorca.info'],
+    urlFilter: '*',
+    resourceTypes: ['main_frame', 'sub_frame'],
+  });
+  assert.deepEqual(plain(report), {translated: 0, unsupported: 0, quotaSkipped: 0});
 });
 
 test('keeps a header action intact when its URL filter can be rewritten as one rule', async () => {
@@ -147,9 +219,12 @@ test('keeps a header action intact when its URL filter can be rewritten as one r
 
 test('retains direct rules and skips whole expansions when the browser limit is reached', async () => {
   const api = {...requestApi(regex => !regex.includes('|')), MAX_NUMBER_OF_SESSION_RULES: 3};
-  const result = await prepareSafariSessionRules([rule(1, '(a|b)'), rule(2, 'direct')], api, [rule(3, 'existing')]);
+  const source = rule(1, '(a|b)');
+  const result = await prepareSafariSessionRules([source, rule(2, 'direct')], api, [rule(3, 'existing')]);
   assert.deepEqual(Array.from(result.addRules, converted => safariSourceRuleId(converted.id)), [2]);
   assert.deepEqual(plain(result.report), {translated: 0, unsupported: 0, quotaSkipped: 1});
+  assert.equal(result.skippedRules[0].rule, source);
+  assert.equal(result.skippedRules[0].reason, 'ruleLimit');
 });
 
 test('keeps normal navigation when Safari rejects part of the Washington Post header rule', () => {
@@ -160,10 +235,15 @@ test('keeps normal navigation when Safari rejects part of the Washington Post he
     action: {type: 'modifyHeaders', requestHeaders: [standard, custom]},
     condition: {urlFilter: '||washingtonpost.com'},
   };
+  const washingtonPostFiltered = {
+    id: 4,
+    action: {type: 'modifyHeaders', requestHeaders: [standard, custom]},
+    condition: {initiatorDomains: ['washingtonpost.com'], regexFilter: String.raw`\.washingtonpost\.com\/`},
+  };
   const otherSite = {...washingtonPost, id: 2, condition: {urlFilter: '||example.test'}};
   const block = rule(3, '/fixture.js');
   const rejected = new Set(['x-fixture-header']);
-  const filtered = filterSafariRequestHeaderRules([washingtonPost, otherSite, block], rejected);
+  const filtered = filterSafariRequestHeaderRules([washingtonPost, washingtonPostFiltered, otherSite, block], rejected);
   assert.deepEqual(plain(filtered), [{...otherSite, action: {...otherSite.action, requestHeaders: [standard]}}, block]);
   assert.deepEqual(plain(filterSafariRequestHeaderRules([washingtonPost], new Set())), [washingtonPost]);
   assert.deepEqual(washingtonPost.action.requestHeaders, [standard, custom]);

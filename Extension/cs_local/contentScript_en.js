@@ -2884,23 +2884,6 @@ else if (matchDomain('hbr.org')) {
   }
 }
 
-else if (matchDomain('hilltimes.com')) {
-  function hilltimes_main(node) {
-    getJsonUrl('div.paywallcont', '', 'div#entry-content');
-  }
-  let paywall_sel = 'div.paywallcont';
-  let paywall = document.querySelector(paywall_sel);
-  if (dompurify_loaded) {
-    if (paywall)
-      hilltimes_main(paywall);
-    else
-      waitDOMElement(paywall_sel, 'DIV', hilltimes_main, false);
-    csDoneOnce = true;
-  }
-  let banner = 'section.hide_this_section';
-  hideDOMStyle(banner);
-}
-
 else if (matchDomain('hindustantimes.com')) {
   if (!window.location.pathname.endsWith('-amp.html')) {
     let paywall = document.querySelector('.paywall');

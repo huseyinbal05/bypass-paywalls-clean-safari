@@ -7,15 +7,7 @@ try {
   console.log(e);
 }
 
-var cookie_domain = getCookieDomain(document.domain);
-
-// send domain to background.js (to clear cookies)
-ext_api.runtime.sendMessage({
-  request: 'clear_cookies_domain',
-  data: {
-    domain: cookie_domain
-  }
-});
+var cookie_domain = getCookieDomain(window.location.hostname || document.domain);
 
 function getCookieDomain(hostname) {
   let domain = hostname;
@@ -46,3 +38,5 @@ function showMessage(msg, duration) {
   }, duration);
   (document.body || document.head || document.documentElement).appendChild(el);
 }
+
+cookie_domain;

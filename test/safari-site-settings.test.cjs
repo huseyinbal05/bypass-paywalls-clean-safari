@@ -36,3 +36,11 @@ test('retains supported group markers and identifies malformed custom entries', 
     fixture: {domain: '###_fixture', group: 'xn--caf-dma.example.test,ascii.example.test', allow_cookies: 1},
   });
 });
+
+test('parses the bundled custom site catalog without errors', () => {
+  const bundled = JSON.parse(readFileSync(join(__dirname, '../Extension/custom/sites_custom.json'), 'utf8'));
+  const failures = [];
+  const parsed = parseCustomSites(bundled, reason => failures.push(reason));
+  assert.deepEqual(failures, []);
+  assert.ok(Object.keys(parsed).length > 0);
+});

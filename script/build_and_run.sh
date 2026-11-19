@@ -23,11 +23,11 @@ xcrun safari-web-extension-packager \
   --project-location "$scratch" "$root/Extension"
 
 xcodebuild -quiet -project "$scratch/$app_name/$app_name.xcodeproj" \
-  -scheme "$app_name" -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
+  -scheme "$app_name" -configuration Release -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath "$scratch/DerivedData" \
-  CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CURRENT_PROJECT_VERSION=9 build
+  CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CURRENT_PROJECT_VERSION=11 build
 
-product="$scratch/DerivedData/Build/Products/Debug/$app_name.app"
+product="$scratch/DerivedData/Build/Products/Release/$app_name.app"
 if [[ -n "${BPC_SIGNING_IDENTITY:-}" ]]; then
   while IFS= read -r -d '' dylib; do
     /usr/bin/codesign --force --timestamp=none --sign "$BPC_SIGNING_IDENTITY" "$dylib"

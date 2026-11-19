@@ -14,9 +14,9 @@ async function save_options() {
   try {
     const result = await ext_api.runtime.sendMessage({request: 'save_site_selection', sites});
     if (!result?.ok) {
-      error.textContent = result?.ruleApplyFailed
+      error.textContent = result?.detail || (result?.ruleApplyFailed
         ? 'Safari rejected the network rules. Your previous selections are still saved.'
-        : 'Could not save site selections.';
+        : 'Could not save site selections.');
       return;
     }
 
@@ -51,18 +51,24 @@ function renderOptions() {
     var sites_custom_domains_new = Object.values(sites_custom).filter(x => x.domain && !defaultSites_domains.includes(x.domain)).map(x => x.group ? x.group.split(',').map(x => x.trim()) : x.domain).flat();
     var sites_custom_perm_domains_new = Object.values(sites_custom).filter(x => x.block_host_perm_add).map(x => x.block_host_perm_add.split(',').filter(x => x).map(x => x.trim())).flat();
 
-    var perm_origins = sites_custom_domains_new.concat(sites_updated_domains_new, sites_custom_perm_domains_new, sites_updated_perm_domains_new).filter(x => !x.includes('###')).map(x => '*://*.' + x + '/*');
+    var perm_origins = [...new Set(sites_custom_domains_new.concat(sites_updated_domains_new, sites_custom_perm_domains_new, sites_updated_perm_domains_new)
+      .filter(x => typeof x === 'string' && !x.includes('###') && /^[a-z0-9_.-]+$/i.test(x)))]
+      .map(x => '*://*.' + x + '/*');
     var perm_custom = document.getElementById('perm-custom');
-    ext_api.permissions.contains({
-      origins: perm_origins
-    }, function (result) {
-      if (result) {
-        perm_custom.innerText = '';
-      } else {
-        perm_custom.textContent = ">> check host (domain) permissions for custom/updated sites";
-        perm_custom.style.margin = '10px';
-      }
-    });
+    if (!perm_origins.length) {
+      perm_custom.innerText = '';
+    } else {
+      ext_api.permissions.contains({
+        origins: perm_origins
+      }, function (result) {
+        if (result) {
+          perm_custom.innerText = '';
+        } else {
+          perm_custom.textContent = ">> check host (domain) permissions for custom/updated sites";
+          perm_custom.style.margin = '10px';
+        }
+      });
+    }
 
     var sites_excluded = items.sites_excluded;
     var sitesEl = document.getElementById('bypass_sites');

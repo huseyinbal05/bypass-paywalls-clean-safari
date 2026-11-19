@@ -33,6 +33,7 @@ window.addEventListener("load", function () {
     });
 
     var custom_enabled = document.getElementById('custom-enabled');
+    var custom_status = document.getElementById('custom-status');
     ext_api.permissions.contains({
         origins: ["*://*/*"]
     }, function (result) {
@@ -46,6 +47,7 @@ window.addEventListener("load", function () {
     if (custom_switch) {
 
     document.querySelector('#custom-enable').addEventListener('click', function (event) {
+        custom_status.textContent = '';
         ext_api.permissions.request({
             origins: ["*://*/*"]
         }, function (granted) {
@@ -56,6 +58,7 @@ window.addEventListener("load", function () {
                 });
             } else {
                 custom_enabled.innerText = 'NO';
+                custom_status.textContent = 'Allow access to All Websites in Safari’s extension settings to enable custom sites.';
             }
             ext_api.storage.local.set({
                 "customShown": true
@@ -64,6 +67,7 @@ window.addEventListener("load", function () {
     });
 
     document.querySelector('#custom-disable').addEventListener('click', function (event) {
+        custom_status.textContent = '';
         ext_api.permissions.remove({
             origins: ["*://*/*"]
         }, function (removed) {
@@ -72,7 +76,8 @@ window.addEventListener("load", function () {
                 ext_api.storage.local.set({
                     "customOptIn": false
                 });
-
+            } else {
+                custom_status.textContent = 'Revoke All Websites access in Safari → Settings → Extensions if needed.';
             }
             ext_api.storage.local.set({
                 "customShown": true
@@ -113,8 +118,13 @@ window.addEventListener("load", function () {
         }
     }
 
-    ext_api.storage.local.get({optInUpdate: true}).then(({optInUpdate}) => {
+    Promise.all([
+        ext_api.storage.local.get({optInUpdate: true}),
+        ext_api.permissions.contains({origins: ['https://gitflic.ru/*']}).catch(() => false)
+    ]).then(([{optInUpdate}, hasUpstreamAccess]) => {
         showUpdatePreference(optInUpdate);
+        if (optInUpdate && !hasUpstreamAccess)
+            updateStatus.textContent = 'Click Enable or allow access to gitflic.ru in Safari’s extension settings to run update checks.';
         setUpdateButtonsDisabled(false);
     }).catch(() => {
         updateStatus.textContent = 'Could not load the update preference.';

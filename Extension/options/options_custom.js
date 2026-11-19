@@ -69,11 +69,14 @@ function save_options() {
 // Sort json by key in textarea
 function sort_options() {
   var textareaEl = document.querySelector('#bypass_sites textarea');
-  var sites_custom = {};
-  if (textareaEl.value) {
-    var sites_custom = JSON.parse(textareaEl.value);
-    var sites_custom_sorted = sortJson(sites_custom);
-    textareaEl.value = JSON.stringify(sites_custom_sorted);
+  if (textareaEl.value.trim()) {
+    try {
+      var sites_custom = JSON.parse(textareaEl.value);
+      var sites_custom_sorted = sortJson(sites_custom);
+      textareaEl.value = JSON.stringify(sites_custom_sorted);
+    } catch {
+      document.getElementById('status').textContent = 'Enter valid JSON to sort custom sites.';
+    }
   }
 }
 
@@ -131,18 +134,26 @@ function randomInt(max) {
 }
 
 // Import custom sites from local/online
-function import_url_options(e, online) {
-  let url = '/custom/sites_custom.json';
-  if (online)
-    url = 'https://gitflic.ru/project/magnolia1234/bpc_updates/blob/raw?file=sites_custom.json';
-  fetch(url)
-  .then(response => {
-    if (response.ok) {
-      response.text().then(result => {
-        import_json(result);
-      })
+async function import_url_options(e, online) {
+  const status = document.getElementById('status');
+  const url = online
+    ? 'https://gitflic.ru/project/magnolia1234/bpc_updates/blob/raw?file=sites_custom.json'
+    : ext_api.runtime.getURL('custom/sites_custom.json');
+  try {
+    if (online && !await requestUpstreamAccess()) {
+      status.textContent = 'Allow access to gitflic.ru in Safari’s extension settings to import online custom sites.';
+      return;
     }
-  }).catch(err => false);
+    const response = await fetch(url, online ? {credentials: 'omit', signal: AbortSignal.timeout(15000)} : undefined);
+    if (!response.ok)
+      throw new Error('HTTP ' + response.status);
+    const result = await response.text();
+    return import_json(result);
+  } catch {
+    status.textContent = online
+      ? 'Could not download online custom sites.'
+      : 'Could not load the bundled custom sites.';
+  }
 }
 
 // Import custom sites from file
@@ -253,6 +264,8 @@ function edit_options() {
 
 // request permissions for custom sites (in list only)
 function request_permissions() {
+  if (!perm_origins?.length)
+    return;
   var perm_custom = document.getElementById('perm-custom');
   ext_api.permissions.request({
     origins: perm_origins
@@ -267,6 +280,8 @@ function request_permissions() {
 
 // remove permissions for custom sites
 function remove_permissions() {
+  if (!perm_origins?.length)
+    return;
   var perm_custom = document.getElementById('perm-custom');
   ext_api.permissions.remove({
     origins: perm_origins
@@ -455,17 +470,23 @@ function renderOptions() {
       custom_sitesEl.appendChild(labelEl);
     }
     
-    perm_origins = sites_custom_domains_new.concat(sites_updated_domains_new, sites_custom_perm_domains_new, sites_updated_perm_domains_new).filter(x => !x.includes('###')).map(x => '*://*.' + x + '/*');
+    perm_origins = [...new Set(sites_custom_domains_new.concat(sites_updated_domains_new, sites_custom_perm_domains_new, sites_updated_perm_domains_new)
+      .filter(x => typeof x === 'string' && !x.includes('###') && /^[a-z0-9_.-]+$/i.test(x)))]
+      .map(x => '*://*.' + x + '/*');
     var perm_custom = document.getElementById('perm-custom');
-    ext_api.permissions.contains({
-      origins: perm_origins
-    }, function (result) {
-      if (result) {
-        perm_custom.innerText = 'YES';
-      } else {
-        perm_custom.innerText = 'NO';
-      }
-    });
+    if (!perm_origins.length) {
+      perm_custom.innerText = 'YES';
+    } else {
+      ext_api.permissions.contains({
+        origins: perm_origins
+      }, function (result) {
+        if (result) {
+          perm_custom.innerText = 'YES';
+        } else {
+          perm_custom.innerText = 'NO';
+        }
+      });
+    }
 
     var sites_custom_upd_version = items.sites_custom_upd_version;
     if (sites_custom['###_remove_sites'] && sites_custom['###_remove_sites'].cs_code) {

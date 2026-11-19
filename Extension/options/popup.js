@@ -60,10 +60,10 @@ async function showSiteToggle() {
     try {
       const result = await ext_api.runtime.sendMessage({request: 'site_switch'});
       if (!result?.ok)
-        throw new Error('Could not change site selection.');
-    } catch {
+        throw new Error(result?.detail || 'Could not change site selection.');
+    } catch (failure) {
       input.checked = !requested;
-      error.textContent = 'Could not change site selection.';
+      error.textContent = failure?.message || 'Could not change site selection.';
     } finally {
       input.disabled = false;
     }

@@ -5,8 +5,32 @@ const safariRegexRepeatLimit = 8;
 const safariRegexLengthLimit = 4096;
 const safariRegexWordCharacters = 'A-Za-z0-9_';
 
+function hasPosixCharacterClass(regex) {
+  if (!regex.includes('[:'))
+    return false;
+  let insideClass = false;
+  for (let index = 0; index < regex.length; index++) {
+    switch (regex[index]) {
+      case '\\':
+        index++;
+        break;
+      case '[':
+        if (insideClass && regex[index + 1] === ':')
+          return true;
+        insideClass = true;
+        break;
+      case ']':
+        insideClass = false;
+        break;
+    }
+  }
+  return false;
+}
+
 // Rewrite a subset of RE2 patterns for WebKit's URL filter parser.
 function rewriteSafariRegex(regex) {
+  if (hasPosixCharacterClass(regex))
+    return [];
   let cursor = 0;
 
   function readEscaped() {
@@ -149,10 +173,25 @@ function filterSafariRequestHeaderRules(rules, unsupportedHeaders) {
       return [rule];
     // The Washington Post closed the connection in WebKit when its bundled
     // header rule was only partially applied. Leave the browser's headers alone.
-    if (rule.condition.urlFilter === '||washingtonpost.com')
+    if (rule.condition.urlFilter === '||washingtonpost.com' ||
+        rule.condition.initiatorDomains?.includes('washingtonpost.com'))
       return [];
     return [{...rule, action: {...rule.action, requestHeaders}}];
   });
+}
+
+function isMatchAllRegex(regex) {
+  return /^(?:\^|\$|\^?\.\*\$?)$/.test(regex);
+}
+
+function canSplitSafariRule(rule) {
+  if (rule.action.type === 'block')
+    return true;
+  if (rule.action.type !== 'modifyHeaders')
+    return false;
+  const headers = [...(rule.action.requestHeaders ?? []), ...(rule.action.responseHeaders ?? [])];
+  // Splitting is safe when every header edit is idempotent (set/remove), but not for append.
+  return headers.length > 0 && headers.every(({operation}) => operation === 'set' || operation === 'remove');
 }
 
 async function prepareSafariSessionRules(rules, requestApi, retainedRules) {
@@ -166,13 +205,20 @@ async function prepareSafariSessionRules(rules, requestApi, retainedRules) {
 
   const candidates = await Promise.all(rules.map(async rule => {
     const {regexFilter, isUrlFilterCaseSensitive = false} = rule.condition;
+    // WebKit rejects empty-matching regexes like "^"; match all URLs via urlFilter instead.
+    if (regexFilter && isMatchAllRegex(regexFilter)) {
+      const {regexFilter: _ignored, ...rest} = rule.condition;
+      return {rule, conditions: [{...rest, urlFilter: '*'}], translated: false};
+    }
+    // WebKit can accept a POSIX class while interpreting its brackets as literals.
+    if (regexFilter && hasPosixCharacterClass(regexFilter))
+      return {rule, conditions: [], translated: false};
     if (!regexFilter || (await supportsRegex(regexFilter, isUrlFilterCaseSensitive)).isSupported)
       return {rule, conditions: [rule.condition], translated: false};
     if (rule.action.type !== 'block' && rule.action.type !== 'modifyHeaders')
       return {rule, conditions: [], translated: false};
     const alternatives = rewriteSafariRegex(regexFilter);
-    // Keep header effects to a single filter because several branches can match.
-    if (alternatives.length > 1 && rule.action.type !== 'block')
+    if (alternatives.length > 1 && !canSplitSafariRule(rule))
       return {rule, conditions: [], translated: false};
     const results = await Promise.all(alternatives.map(regex => supportsRegex(regex, isUrlFilterCaseSensitive)));
     const conditions = results.every(result => result.isSupported)
@@ -186,21 +232,24 @@ async function prepareSafariSessionRules(rules, requestApi, retainedRules) {
   const regexLimit = requestApi.MAX_NUMBER_OF_REGEX_RULES ?? Infinity;
   // Give direct matches priority over translated rules, and install all branches together.
   const original = candidates.filter(candidate => candidate.conditions.length && !candidate.translated);
-  const directRegexCount = original.filter(candidate => candidate.rule.condition.regexFilter).length;
+  const directRegexCount = original.filter(candidate => candidate.conditions[0].regexFilter).length;
   const retainedRegexCount = retainedRules.filter(rule => rule.condition.regexFilter).length;
   let available = Math.min(sessionLimit - retainedRules.length - original.length,
     regexLimit - retainedRegexCount - directRegexCount);
 
   const addRules = [];
+  const skippedRules = [];
   const report = {translated: 0, unsupported: 0, quotaSkipped: 0};
   for (const {rule, conditions, translated} of candidates) {
     if (!conditions.length) {
       report.unsupported++;
+      skippedRules.push({rule, reason: 'unsupportedFilter'});
       continue;
     }
     if (translated) {
       if (conditions.length > available) {
         report.quotaSkipped++;
+        skippedRules.push({rule, reason: 'ruleLimit'});
         continue;
       }
       available -= conditions.length;
@@ -210,5 +259,5 @@ async function prepareSafariSessionRules(rules, requestApi, retainedRules) {
     const firstId = (rule.id - 1) * safariRegexBranchLimit + 1;
     addRules.push(...conditions.map((condition, index) => ({...rule, id: firstId + index, condition})));
   }
-  return {addRules, report};
+  return {addRules, skippedRules, report};
 }
