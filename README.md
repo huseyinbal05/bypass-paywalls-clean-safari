@@ -1,6 +1,6 @@
 # Bypass Paywalls Clean for Safari
 
-This macOS Safari Web Extension ports version **4.4.9.6** of [Bypass Paywalls Clean for Chrome](https://gitflic.ru/project/magnolia1234/bypass-paywalls-chrome-clean). The extension files are in [Extension](Extension/). The original [MIT license](Extension/LICENSE) applies.
+This macOS Safari Web Extension ports [Bypass Paywalls Clean for Chrome](https://gitflic.ru/project/magnolia1234/bypass-paywalls-chrome-clean). The extension files are in [Extension](Extension/), and the imported upstream version is recorded in [the sync baseline](script/upstream-baseline.json). The original [MIT license](Extension/LICENSE) applies.
 
 ## Install temporarily
 
@@ -22,6 +22,24 @@ BPC_SIGNING_IDENTITY='<Apple Development identity hash>' ./script/build_and_run.
 ```
 
 Safari can load the development-signed build with **Allow unsigned extensions** turned off. When switching from an ad-hoc build, enable the signed entry in Safari and review any website access prompts. [Apple’s guide to running Safari web extensions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension)
+
+## Import a Chrome release
+
+Download and extract the trusted upstream Chrome source. Use the extracted folder containing `manifest.json` and preview the import with Python 3.
+
+```sh
+python3 script/sync_upstream.py "/path/to/extracted-chrome-source"
+```
+
+Add `--apply` to import shared changes and advance the baseline. The script checks JavaScript syntax and runs the Safari tests in a temporary copy before applying anything. It can also carry over a version-only manifest change while preserving the Safari manifest fields.
+
+When the plan lists a file for review, compare it with the new upstream copy and edit the file under `Extension/` as needed. Then pass `--reviewed` for each reviewed path, relative to `Extension/`. This command applies the import after you review the site catalog.
+
+```sh
+python3 script/sync_upstream.py "/path/to/extracted-chrome-source" --apply --reviewed sites.js
+```
+
+Commit the extension changes and the updated baseline together. The import and the macOS build are separate steps.
 
 ## Compare with a standalone userscript
 
