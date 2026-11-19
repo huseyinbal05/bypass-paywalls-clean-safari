@@ -6,8 +6,7 @@ window.addEventListener("load", function () {
     document.getElementById("button-close").addEventListener("click", function () {
         ext_api.storage.local.set({
             "optInShown": true,
-            "customShown": true,
-            "fetchShown": true
+            "customShown": true
         });
         window.close();
     });
@@ -84,72 +83,43 @@ window.addEventListener("load", function () {
     }// custom_switch
 
     const updateEnabled = document.getElementById('update-enabled');
-    const updateCheck = document.getElementById('update-check');
     const updateStatus = document.getElementById('update-status');
-    const permissionMessage = 'Allow access to gitflic.ru in Safari’s extension settings to check for updates.';
+    const updateEnable = document.getElementById('update-enable');
+    const updateDisable = document.getElementById('update-disable');
 
-    ext_api.storage.local.get({optInUpdate: false}).then(({optInUpdate}) => {
-        updateEnabled.checked = optInUpdate;
-    });
+    function showUpdatePreference(enabled) {
+        updateEnabled.textContent = enabled ? 'YES' : 'NO';
+    }
 
-    updateEnabled.addEventListener('change', async () => {
-        const enabled = updateEnabled.checked;
-        updateEnabled.disabled = true;
+    function setUpdateButtonsDisabled(disabled) {
+        updateEnable.disabled = disabled;
+        updateDisable.disabled = disabled;
+    }
+
+    async function saveUpdatePreference(enabled) {
+        setUpdateButtonsDisabled(true);
+        updateStatus.textContent = '';
         try {
             if (enabled && !await requestUpstreamAccess()) {
-                updateEnabled.checked = false;
-                updateStatus.textContent = permissionMessage;
+                updateStatus.textContent = 'Allow access to gitflic.ru in Safari’s extension settings to check for updates.';
                 return;
             }
             await ext_api.storage.local.set({optInUpdate: enabled});
-            updateStatus.textContent = enabled ? 'Startup checks enabled.' : 'Startup checks disabled.';
-        } catch (error) {
-            updateEnabled.checked = !enabled;
+            showUpdatePreference(enabled);
+        } catch {
             updateStatus.textContent = 'Could not save the update preference.';
         } finally {
-            updateEnabled.disabled = false;
+            setUpdateButtonsDisabled(false);
         }
+    }
+
+    ext_api.storage.local.get({optInUpdate: true}).then(({optInUpdate}) => {
+        showUpdatePreference(optInUpdate);
+        setUpdateButtonsDisabled(false);
+    }).catch(() => {
+        updateStatus.textContent = 'Could not load the update preference.';
     });
 
-    updateCheck.addEventListener('click', async () => {
-        updateCheck.disabled = true;
-        try {
-            if (!await requestUpstreamAccess()) {
-                updateStatus.textContent = permissionMessage;
-                return;
-            }
-            updateStatus.textContent = 'Checking for updates…';
-            const result = await ext_api.runtime.sendMessage({request: 'check_upstream_version'});
-            updateStatus.textContent = result?.ok
-                ? (result.newerVersion ? 'Upstream version ' + result.newerVersion + ' is available.' : 'This build matches the latest upstream version.')
-                : (result?.needsPermission ? permissionMessage : 'Could not check for upstream updates.');
-        } catch (error) {
-            updateStatus.textContent = 'Could not check for upstream updates.';
-        } finally {
-            updateCheck.disabled = false;
-        }
-    });
-
-    var fetch_enabled = document.getElementById('fetch-enabled');
-    ext_api.storage.local.get("optInFetch", function (result) {
-        fetch_enabled.innerText = result.optInFetch ? 'YES' : 'NO';
-    });
-
-    document.getElementById("fetch-enable").addEventListener("click", function () {
-        ext_api.storage.local.set({
-            "optInFetch": true,
-            "fetchShown": true
-        });
-        fetch_enabled.innerText = 'YES';
-    });
-
-    document.getElementById("fetch-disable").addEventListener("click", function () {
-        ext_api.storage.local.set({
-            "optInFetch": false,
-            "fetchShown": true
-        });
-        fetch_enabled.innerText = 'NO';
-    });
-
-
+    updateEnable.addEventListener('click', () => saveUpdatePreference(true));
+    updateDisable.addEventListener('click', () => saveUpdatePreference(false));
 });

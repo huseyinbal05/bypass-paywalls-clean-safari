@@ -211,7 +211,7 @@ async function changeSiteRules(event) {
   const errorMessage = document.getElementById('error');
   button.disabled = true;
   try {
-    if (button.id === 'check_online_rules' && !await requestUpstreamAccess())
+    if (button.id === 'check_sites_updated' && !await requestUpstreamAccess())
       return showUpdateError('Allow access to gitflic.ru in Safari’s extension settings to check online rules.');
     const result = await ext_api.runtime.sendMessage({request: button.id});
     if (!result?.ok) {
@@ -234,31 +234,6 @@ async function changeSiteRules(event) {
     button.disabled = false;
   }
 }
-
-function renderSafariRuleReport(report) {
-  const status = document.getElementById('safari-rule-status');
-  const messages = [];
-  if (report?.applyFailed)
-    messages.push('Safari could not apply the latest network rules.');
-  if (report?.translated)
-    messages.push('Translated for Safari: ' + report.translated);
-  if (report?.unsupported)
-    messages.push('Unsupported regex rules: ' + report.unsupported);
-  if (report?.quotaSkipped)
-    messages.push('Translations skipped at Safari’s rule limit: ' + report.quotaSkipped);
-  if (report?.headersDropped)
-    messages.push('Header rules skipped: ' + report.headersDropped);
-  if (report?.headersReduced)
-    messages.push('Header rules partially applied: ' + report.headersReduced);
-  status.textContent = messages.join(' · ');
-  status.hidden = messages.length === 0;
-}
-
-ext_api.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.safariRuleReport)
-    renderSafariRuleReport(changes.safariRuleReport.newValue);
-});
-ext_api.storage.local.get('safariRuleReport').then(({safariRuleReport}) => renderSafariRuleReport(safariRuleReport));
 
 function renderSavedSettingProblems(problems) {
   const status = document.getElementById('saved-setting-problems');
@@ -290,7 +265,6 @@ document.getElementById('save_top').addEventListener('click', save_options);
 document.getElementById('select-all').addEventListener('click', selectAll);
 document.getElementById('select-none').addEventListener('click', selectNone);
 document.getElementById('button-close').addEventListener('click', closeButton);
-document.getElementById('check_online_rules').addEventListener('click', changeSiteRules);
 document.getElementById('check_sites_updated').addEventListener('click', changeSiteRules);
 document.getElementById('clear_sites_updated').addEventListener('click', changeSiteRules);
 document.getElementById('search').addEventListener('input', handleSearch);

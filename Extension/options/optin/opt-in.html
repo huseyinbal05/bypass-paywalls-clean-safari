@@ -26,23 +26,14 @@
       </div>
     </div>
     <div id="update-prompt">
-      <p><strong>Upstream version notices</strong></p>
-      <p>Check GitFlic for newer upstream releases. Installing a newer Safari build is a separate step.</p>
-      <label><input type="checkbox" id="update-enabled"> Check at startup</label>
-      <button type="button" id="update-check">Check now</button>
-      <p id="update-status" role="status"></p>
-    </div>
-    <div id="fetch-prompt">
-      <p><strong>fetch consent opt-in</strong></p>
-      For some sites (see options) the full article content is fetched from an external site (like archive.is).</br>
-      This requires a 'data transmission' (no data collection by add-on) of the article-url to this external site.</br>
-      If you disable 'fetch consent' (default setting) this add-on will not work for these sites.</br>
-      </p>
-      <p>Fetch enabled: <span id="fetch-enabled"></span></p>
-      <div id="fetch-container">
-        <button id="fetch-enable">Enable</button>
-        <button id="fetch-disable">Disable</button>
+      <p><strong>Check for updates</strong></p>
+      <p>Check for a newer upstream version at startup and when opening Options.</p>
+      <p>Update checks enabled: <span id="update-enabled"></span></p>
+      <div id="update-container">
+        <button id="update-enable" disabled>Enable</button>
+        <button id="update-disable" disabled>Disable</button>
       </div>
+      <p id="update-status" role="status"></p>
     </div>
     <div id="opt-in-prompt">
       <p><strong>setCookie opt-in</strong></p>

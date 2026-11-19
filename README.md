@@ -7,7 +7,7 @@ This macOS Safari Web Extension ports version **4.4.9.6** of [Bypass Paywalls Cl
 1. In Safari, open **Settings → Advanced** and turn on **Show features for web developers**.
 2. Open **Settings → Developer → Add Temporary Extension** and select the `Extension` folder.
 3. Open a site you want to use with the extension. Click its toolbar icon and grant access to that site if prompted.
-4. Use **Options** in the toolbar popup to enable or exclude sites. Use **Options → Opt-in** to allow external article requests if you want features that send the article URL to a third-party service.
+4. Use **Options** in the toolbar popup to enable or exclude sites. Some site rules can send the article URL to an outside service.
 
 Safari removes temporary extensions after 24 hours or when it quits. [Apple’s installation guide](https://developer.apple.com/documentation/safariservices/building-and-testing-a-safari-web-extension)
 
@@ -36,9 +36,9 @@ The fixture binds to your Mac’s loopback interface. It tests request blocking 
 ## Compatibility
 
 - Safari applies bundled site rules when you grant website access. Older WebKit builds can reject some request header names. The extension tries the original names and falls back if WebKit rejects them. [Apple’s network rules documentation](https://developer.apple.com/documentation/safariservices/blocking-content-with-your-safari-web-extension) · [WebKit’s custom header fix](https://bugs.webkit.org/show_bug.cgi?id=290922)
-- The same translator handles bundled, custom, and upstream network rules. It rewrites supported character classes and repetitions, and splits alternatives in blocking rules. Each rewrite keeps the original domain and resource scope. Options shows the translated and unsupported rule counts.
+- The same translator handles bundled, custom, and upstream network rules. It rewrites supported character classes and repetitions, and splits alternatives in blocking rules. Each rewrite keeps the original domain and resource scope.
 - Safari registers the early site script at `document_start` for enabled sites that use it. Safari’s website access permissions and the extension’s site exclusions still apply. [Apple’s script compatibility notes](https://developer.apple.com/documentation/safariservices/assessing-your-safari-web-extension-s-browser-compatibility)
-- **Options → Check online site rules** fetches the upstream rules from GitFlic. Enable **Check for online rule updates at startup** in Options to check automatically. **Reload bundled site rules** restores the included snapshot. **Opt-in → Upstream version notices** can check for newer upstream releases. Install a newer Safari build to update the extension itself.
+- **Options → Check updated sites** fetches the upstream rules from GitFlic. Enable **Check for online rule updates at startup** in Options to check automatically. **Clear updated sites** removes downloaded overrides and returns to the bundled rules. **Opt-in → Check for updates** checks for newer upstream releases by default when Safari grants access to GitFlic. Install a newer Safari build to update the extension itself.
 - The extension requests unlimited local storage because WebKit rejected saving a smaller site list under its standard quota during testing. Settings stay in Safari’s extension storage.
 - The packaged app targets macOS. Verification on this Mac covers extension loading, the options interface, applying, clearing, and restoring session rules, and blocking real requests on the local test page.
 

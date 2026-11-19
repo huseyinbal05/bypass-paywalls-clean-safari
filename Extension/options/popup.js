@@ -30,77 +30,47 @@ ext_api.tabs.query({
   }
 });
 
-function renderActiveSite(status) {
-  const panel = document.getElementById('active-site');
-  const summary = document.getElementById('active-site-summary');
-  const details = document.getElementById('active-site-details');
-  if (!status?.available) {
-    summary.textContent = 'Current site';
-    details.textContent = 'Safari did not provide an active web page.';
-    panel.hidden = false;
+async function showSiteToggle() {
+  let site;
+  try {
+    site = await ext_api.runtime.sendMessage({request: 'popup_show_toggle'});
+  } catch {
     return;
   }
-  const {host, domain, access, excluded, selected, enabled, rules} = status;
-  const state = excluded ? 'Excluded' : enabled ? 'Enabled' : selected ? 'Off for this page' : domain ? 'Disabled' : 'Unlisted';
-  summary.textContent = host + ' · ' + state;
-  const parts = [];
-  if (access === true)
-    parts.push('Safari access granted');
-  else if (access === false)
-    parts.push('Safari access not granted for this host');
-  else
-    parts.push('Safari access could not be checked');
-  if (rules.registered)
-    parts.push(rules.registered + (rules.registered === 1 ? ' site rule registered' : ' site rules registered'));
-  if (rules.headersSkipped)
-    parts.push(rules.headersSkipped + ' skipped due to unsupported headers');
-  if (rules.skipped > rules.headersSkipped)
-    parts.push((rules.skipped - rules.headersSkipped) + ' skipped due to URL filters or rule limits');
-  if (rules.reduced)
-    parts.push(rules.reduced + ' partly applied');
-  details.textContent = parts.join(' · ');
-  panel.hidden = false;
-
-  const switchContainer = document.getElementById('site_switch_span');
-  switchContainer.replaceChildren();
-  if (!domain || excluded)
+  if (!site?.ok)
     return;
+
   const label = document.createElement('label');
   label.className = 'switch';
   const input = document.createElement('input');
   input.type = 'checkbox';
   input.id = 'site_switch';
-  input.checked = selected;
+  input.checked = site.selected;
   input.setAttribute('aria-label', 'Enable rules for this site or group');
   const slider = document.createElement('span');
   slider.className = 'slider round';
   label.append(input, slider);
-  switchContainer.append(label);
+  document.getElementById('site_switch_span').append(label);
+
+  const error = document.getElementById('site-switch-error');
   input.addEventListener('change', async () => {
+    const requested = input.checked;
     input.disabled = true;
+    error.textContent = '';
     try {
       const result = await ext_api.runtime.sendMessage({request: 'site_switch'});
       if (!result?.ok)
         throw new Error('Could not change site selection.');
-      await showActiveSite();
     } catch {
-      input.checked = selected;
-      details.textContent = 'Could not change site selection.';
+      input.checked = !requested;
+      error.textContent = 'Could not change site selection.';
     } finally {
       input.disabled = false;
     }
   });
 }
 
-async function showActiveSite() {
-  try {
-    renderActiveSite(await ext_api.runtime.sendMessage({request: 'get_active_site_status'}));
-  } catch {
-    renderActiveSite();
-  }
-}
-
-showActiveSite();
+showSiteToggle();
 
 var cookie_domain;
 ext_api.tabs.query({
