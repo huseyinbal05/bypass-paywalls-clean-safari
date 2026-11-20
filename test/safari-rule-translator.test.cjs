@@ -252,24 +252,23 @@ test('retains direct rules and skips whole expansions when the browser limit is 
   assert.equal(result.skippedRules[0].reason, 'ruleLimit');
 });
 
-test('keeps normal navigation when Safari rejects part of the Washington Post header rule', () => {
+test('drops only request headers Safari rejects and removes rules left with no headers', () => {
   const standard = {header: 'Accept-Language', operation: 'set', value: 'en-GB'};
   const custom = {header: 'X-Fixture-Header', operation: 'set', value: 'fixture'};
-  const washingtonPost = {
+  const mixed = {
     id: 1,
     action: {type: 'modifyHeaders', requestHeaders: [standard, custom]},
-    condition: {urlFilter: '||washingtonpost.com'},
+    condition: {urlFilter: '||example.test'},
   };
-  const washingtonPostFiltered = {
-    id: 4,
-    action: {type: 'modifyHeaders', requestHeaders: [standard, custom]},
-    condition: {initiatorDomains: ['washingtonpost.com'], regexFilter: String.raw`\.washingtonpost\.com\/`},
+  const customOnly = {
+    id: 2,
+    action: {type: 'modifyHeaders', requestHeaders: [custom]},
+    condition: {urlFilter: '||custom-only.test'},
   };
-  const otherSite = {...washingtonPost, id: 2, condition: {urlFilter: '||example.test'}};
   const block = rule(3, '/fixture.js');
   const rejected = new Set(['x-fixture-header']);
-  const filtered = filterSafariRequestHeaderRules([washingtonPost, washingtonPostFiltered, otherSite, block], rejected);
-  assert.deepEqual(plain(filtered), [{...otherSite, action: {...otherSite.action, requestHeaders: [standard]}}, block]);
-  assert.deepEqual(plain(filterSafariRequestHeaderRules([washingtonPost], new Set())), [washingtonPost]);
-  assert.deepEqual(washingtonPost.action.requestHeaders, [standard, custom]);
+  const filtered = filterSafariRequestHeaderRules([mixed, customOnly, block], rejected);
+  assert.deepEqual(plain(filtered), [{...mixed, action: {...mixed.action, requestHeaders: [standard]}}, block]);
+  assert.deepEqual(plain(filterSafariRequestHeaderRules([mixed, customOnly], new Set())), [mixed, customOnly]);
+  assert.deepEqual(mixed.action.requestHeaders, [standard, custom]);
 });

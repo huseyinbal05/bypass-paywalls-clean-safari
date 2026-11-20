@@ -199,11 +199,6 @@ function filterSafariRequestHeaderRules(rules, unsupportedHeaders) {
       return [];
     if (requestHeaders.length === original.length)
       return [rule];
-    // The Washington Post closed the connection in WebKit when its bundled
-    // header rule was only partially applied. Leave the browser's headers alone.
-    if (rule.condition.urlFilter === '||washingtonpost.com' ||
-        rule.condition.initiatorDomains?.includes('washingtonpost.com'))
-      return [];
     return [{...rule, action: {...rule.action, requestHeaders}}];
   });
 }

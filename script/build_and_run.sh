@@ -25,7 +25,7 @@ xcrun safari-web-extension-packager \
 xcodebuild -quiet -project "$scratch/$app_name/$app_name.xcodeproj" \
   -scheme "$app_name" -configuration Release -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath "$scratch/DerivedData" \
-  CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CURRENT_PROJECT_VERSION=13 build
+  CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CURRENT_PROJECT_VERSION=14 build
 
 product="$scratch/DerivedData/Build/Products/Release/$app_name.app"
 if [[ -n "${BPC_SIGNING_IDENTITY:-}" ]]; then
