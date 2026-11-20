@@ -1,0 +1,153 @@
+name: Sync Upstream Chrome Release
+
+on:
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Restore previous upstream ZIP cache (for 3-way merge)
+        uses: actions/cache@v4
+        with:
+          path: /tmp/bpc-upstream-cache
+          key: upstream-zip-${{ hashFiles('script/upstream-baseline.json') }}
+          restore-keys: |
+            upstream-zip-
+
+      - name: Fetch and sync upstream release
+        id: sync
+        run: |
+          mkdir -p /tmp/bpc-upstream-cache
+          curl -fsSL -o /tmp/upstream-new.zip \
+            "https://gitflic.ru/project/magnolia1234/bpc_uploads/blob/raw?file=bypass-paywalls-chrome-clean-master.zip"
+          base_args=()
+          if [[ -f /tmp/bpc-upstream-cache/previous.zip ]]; then
+            base_args=(--merge --base /tmp/bpc-upstream-cache/previous.zip)
+          fi
+          set +e
+          python3 script/sync_upstream.py /tmp/upstream-new.zip "${base_args[@]}" --apply --summary-json /tmp/sync-summary.json
+          status=$?
+          set -e
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          if [[ ! -f /tmp/sync-summary.json ]]; then
+            echo "Sync failed before producing a summary." >&2
+            exit "${status:-1}"
+          fi
+          python3 - << 'PY' >> "$GITHUB_OUTPUT"
+          import json
+          data = json.load(open('/tmp/sync-summary.json'))
+          print(f"changed={'true' if data['changed'] else 'false'}")
+          print(f"applied={'true' if data['applied'] else 'false'}")
+          print(f"from_version={data['from_version']}")
+          print(f"to_version={data['to_version']}")
+          PY
+          if grep -q '"applied": true' /tmp/sync-summary.json || [[ ! -f /tmp/bpc-upstream-cache/previous.zip ]]; then
+            cp /tmp/upstream-new.zip /tmp/bpc-upstream-cache/previous.zip
+          fi
+
+      - name: Open or update Pull Request
+        if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.applied == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM_VERSION: ${{ steps.sync.outputs.from_version }}
+          TO_VERSION: ${{ steps.sync.outputs.to_version }}
+        run: |
+          branch="sync/upstream-${TO_VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add Extension script/upstream-baseline.json
+          git commit -m "Sync upstream ${TO_VERSION}"
+          git push --force-with-lease origin "$branch"
+
+          body="$(python3 - << 'PY'
+          import json
+          data = json.load(open('/tmp/sync-summary.json'))
+          lines = [
+              f"Automated upstream sync from `{data['from_version']}` to `{data['to_version']}`.",
+              "",
+              "All JavaScript syntax checks (`node --check`) and Safari unit tests (`node --test`) passed.",
+              "",
+          ]
+          if data['imported']:
+              lines.append("### Imported directly")
+              lines.extend(f"- `Extension/{p}`" for p in data['imported'])
+              lines.append("")
+          if data['merged']:
+              lines.append("### Clean 3-way merges")
+              lines.extend(f"- `Extension/{p}`" for p in data['merged'])
+              lines.append("")
+          if data['removed']:
+              lines.append("### Removed")
+              lines.extend(f"- `Extension/{p}`" for p in data['removed'])
+              lines.append("")
+          lines.append("Once merged into `main`, the macOS companion app’s **Check for Updates…** button will pick up this release.")
+          print("\n".join(lines))
+          PY
+          )"
+
+          existing="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          if [[ -n "$existing" ]]; then
+            gh pr edit "$existing" --title "Sync upstream ${TO_VERSION}" --body "$body"
+          else
+            gh pr create --base main --head "$branch" --title "Sync upstream ${TO_VERSION}" --body "$body"
+          fi
+
+      - name: Open issue when manual review is required
+        if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.applied != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TO_VERSION: ${{ steps.sync.outputs.to_version }}
+        run: |
+          title="Upstream sync ${TO_VERSION} needs manual review"
+          body="$(python3 - << 'PY'
+          import json
+          data = json.load(open('/tmp/sync-summary.json'))
+          lines = [
+              f"Upstream Chrome release `{data['to_version']}` (from `{data['from_version']}`) could not be auto-merged cleanly.",
+              "",
+              "### Files requiring manual review",
+          ]
+          for path, reason in data['review'].items():
+              lines.append(f"- `Extension/{path}` — {reason}")
+          lines.extend([
+              "",
+              "To inspect and import locally:",
+              "```sh",
+              "python3 script/sync_upstream.py --fetch",
+              "```",
+          ])
+          print("\n".join(lines))
+          PY
+          )"
+          existing="$(gh issue list --state open --search "in:title \"${title}\"" --json number --jq '.[0].number // empty')"
+          if [[ -n "$existing" ]]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

@@ -1587,7 +1587,7 @@ function disableJavascriptInline() {
       cs_local = 'en';
     else if (hostname.match(/\.(ar|br|cl|mx|pe|uy)$/) || matchUrlDomain(['abcmais.com', 'clarin.com', 'cronista.com', 'elespectador.com', 'elmercurio.com', 'eltiempo.com', 'eltribuno.com', 'eluniverso.com', 'exame.com', 'globo.com', 'lasegunda.com', 'latercera.com', 'milenio.com', 'nacion.com', 'revistaoeste.com', 'semana.com'], url))
       cs_local = 'es.pt';
-    else if ((hostname.match(/\.(de|at|ch)$/) && !matchUrlDomain(grouped_sites['###_ch_esh_medias'].concat(['letemps.ch']), url)) || matchUrlDomain(['diepresse.com', 'faz.net', 'handelsblatt.com', 'ostdeutscheallgemeine.com', 'wochenblatt.com'], url))
+    else if ((hostname.match(/\.(de|at|ch)$/) && !matchUrlDomain(grouped_sites['###_ch_esh_medias'].concat(['letemps.ch']), url)) || matchUrlDomain(['diepresse.com', 'faz.net', 'handelsblatt.com', 'ostdeutscheallgemeine.com', 'topagrar.com'], url))
       cs_local = 'de';
     else if (hostname.match(/\.(dk|fi|se)$/))
       cs_local = 'fi.se';

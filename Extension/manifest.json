@@ -412,7 +412,6 @@
     "*://*.kentucky.com/*",
     "*://*.kn-online.de/*",
     "*://*.knoxnews.com/*",
-    "*://*.kompas.id/*",
     "*://*.komputerswiat.pl/*",
     "*://*.krautreporter.de/*",
     "*://*.ksta.de/*",
@@ -881,7 +880,6 @@
     "*://*.wired.com/*",
     "*://*.wissenschaft.de/*",
     "*://*.wiwo.de/*",
-    "*://*.wochenblatt.com/*",
     "*://*.womenshealth.de/*",
     "*://*.womenshealthmag.com/*",
     "*://*.womensrunning.com/*",
@@ -959,5 +957,5 @@
     "*://codebeautify.org/*",
     "*://gitflic.ru/*"
   ],
-  "version": "4.4.9.7"
+  "version": "4.4.9.8"
 }

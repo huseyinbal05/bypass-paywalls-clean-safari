@@ -1,0 +1,83 @@
+* {
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+    cursor: default;
+}
+
+:root {
+    color-scheme: light dark;
+
+    --spacing: 12px;
+}
+
+html {
+    height: 100%;
+}
+
+body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+
+    gap: var(--spacing);
+    margin: 0 calc(var(--spacing) * 2.5);
+    height: 100%;
+
+    font: -apple-system-short-body;
+    text-align: center;
+}
+
+p {
+    margin: 0;
+}
+
+body:not(.state-on, .state-off) :is(.state-on, .state-off) {
+    display: none;
+}
+
+body.state-on :is(.state-off, .state-unknown) {
+    display: none;
+}
+
+body.state-off :is(.state-on, .state-unknown) {
+    display: none;
+}
+
+.version-info {
+    font-size: 0.9em;
+    opacity: 0.65;
+}
+
+.actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+button {
+    font-size: 1em;
+}
+
+.update-status {
+    font-size: 0.9em;
+    max-width: 340px;
+    line-height: 1.35;
+}
+
+.update-status[data-kind="muted"] {
+    opacity: 0.7;
+}
+
+.update-status[data-kind="accent"] {
+    color: -apple-system-blue;
+}
+
+.update-status[data-kind="success"] {
+    color: -apple-system-green;
+}
+
+.update-status[data-kind="error"] {
+    color: -apple-system-red;
+}

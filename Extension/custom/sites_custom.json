@@ -1,6 +1,6 @@
 {
   "###_remove_sites": {
-    "cs_code": "euractiv.com, examtopics.com, falter.at, sifted.eu, thecatholicherald.com, group_de_ozg, ###_custom_4.4.7.0",
+    "cs_code": "euractiv.com, examtopics.com, falter.at, sifted.eu, thecatholicherald.com, thedailymash.co.uk, group_de_ozg, group_fr_gothamcity, ###_custom_4.4.7.1",
     "domain": "###"
   },
   "21news.be": {
@@ -649,12 +649,6 @@
     "block_regex": "\\.qiota\\.com",
     "domain": "group_fr_gazettes_associees",
     "group": "lagazettedemontpellier.fr,lagazettedenimes.fr"
-  },
-  "Group_fr_gothamcity": {
-    "allow_cookies": 1,
-    "domain": "group_fr_gothamcity",
-    "group": "gothamcity.fr,gothamcity.ch",
-    "ld_json_url": "div.wp-block-group|div.excerpt"
   },
   "Group_fr_indigo": {
     "add_ext_link": "div#landing|div.article-main",
@@ -1793,11 +1787,6 @@
     "allow_cookies": 1,
     "cs_code": "[{\"cond\":\"div.restricted_message\", \"elems\": [{\"cond\":\"div.story,div#subscription_paid_message,div#footer_login_wall\", \"rm_elem\":1}, {\"cond\":\"div.paywall-content\", \"rm_attrib\":\"class\"}]}]",
     "domain": "thecore.in"
-  },
-  "Thedailymash.co.uk": {
-    "allow_cookies": 1,
-    "block_regex": "\\.flip-pay\\.com",
-    "domain": "thedailymash.co.uk"
   },
   "Theday.com": {
     "allow_cookies": 1,

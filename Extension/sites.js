@@ -8,7 +8,7 @@ var defaultSites = {
   "Enable new sites by default": {
     domain: "#options_enable_new_sites"
   },
-  "Check for online rule updates at startup": {
+  "Check for update rules at startup": {
     domain: "#options_optin_update_rules"
   },
   "* Default sites": {
@@ -1697,10 +1697,6 @@ var defaultSites = {
     domain: "rundschau-online.de",
     remove_cookies_select_drop: ["anon_cookie"]
   },
-  "Kompas.id": {
-    domain: "kompas.id",
-    allow_cookies: 1
-  },
   "Krautreporter.de": {
     domain: "krautreporter.de",
     allow_cookies: 1
@@ -1778,20 +1774,13 @@ var defaultSites = {
     domain: "lance.com.br",
     allow_cookies: 1
   },
-  "Landwirtschaftsverlag": {
+  "Landwirtschaftsverlag (lv.de)": {
     domain: "###_de_lv",
     group: [
       "profi.de",
-      "topagrar.com",
-      "wochenblatt.com"
+      "topagrar.com"
     ],
-    allow_cookies: 1,
-    exception: [{
-        domain: "topagrar.com",
-        allow_cookies: 1,
-        block_js_inline: /\.topagrar\.com\/.+\/news\//
-      }
-    ]
+    allow_cookies: 1
   },
   "Las Vegas Review-Journal": {
     domain: "reviewjournal.com",
@@ -2909,7 +2898,8 @@ var defaultSites = {
   "The Daily Beast": {
     domain: "thedailybeast.com",
     remove_cookies_select_drop: ["blaize_session"],
-    block_regex: /\.thedailybeast\.com\/zephr\//
+    block_regex: /\.thedailybeast\.com\/zephr\//,
+    useragent: "googlebot"
   },
   "The Dallas Morning News": {
     domain: "dallasnews.com",
@@ -3240,11 +3230,10 @@ var defaultSites = {
     block_regex: "\\.{domain}\\/.+\\/tncms\\/api\\/access\\..+\\.js",
     cs_dompurify: 1
   },
-  "The Wall Street Journal": {
+  "The Wall Street Journal (not pro)": {
     domain: "wsj.com",
     allow_cookies: 1,
-    referer_custom: "https://www.drudgereport.com/",
-    cs_dompurify: 1
+    referer_custom: "https://www.drudgereport.com/"
   },
   "The Washington Post": {
     domain: "washingtonpost.com",
@@ -3637,22 +3626,27 @@ var defaultSites = {
   },
 }
 
-var nyp_title = 'New York Post';
-defaultSites[nyp_title] = {
-  domain: "nypost.com",
-  group: [
-    "nypost.com",
-    "nypost.djservices.io"
-  ],
-  allow_cookies: 1,
-  block_regex: /\.nypost\.com\/zephr\/feature/,
-  exception: [{
-      domain: "nypost.djservices.io",
-      allow_cookies: 1,
-      headers_custom: defaultSites[nyp_title]['cs_param']
-    }
-  ]
-};
+var ext_api = chrome || browser;
+var manifestData = ext_api.runtime.getManifest();
+var ext_chromium = !!manifestData.key;
+if (ext_chromium) {
+  var nyp_title = 'New York Post';
+  defaultSites[nyp_title] = {
+    domain: "nypost.com",
+    group: [
+      "nypost.com",
+      "nypost.djservices.io"
+    ],
+    allow_cookies: 1,
+    block_regex: /\.nypost\.com\/zephr\/feature/,
+    exception: [{
+        domain: "nypost.djservices.io",
+        allow_cookies: 1,
+        headers_custom: defaultSites[nyp_title]['cs_param']
+      }
+    ]
+  };
+}
 
 var defaultSites_grouped_domains = Object.values(defaultSites).filter(function (value) {
     return (value.hasOwnProperty('domain') && value.domain !== '###');
@@ -3775,28 +3769,6 @@ var nofix_sites_obj = {
   'ru': ['rbc.ru', 'republic.ru', 'vedomosti.ru', 'xakep.ru'],
   'se': ['aftonbladet.se', 'epochtimes.se', 'etc.se', 'gp.se', 'svd.se'],
   'uk': ['brill.com', 'counterpress.media', 'economist.com', 'examtopics.com', 'history.org.uk', 'hsj.co.uk', 'law360.co.uk', 'lexisnexis.co.uk', 'lloydslist.com', 'mailplus.co.uk', 'newleftreview.org', 'oup.com', 'racingpost.com', 'tandfonline.com', 'taxation.co.uk', 'thecatholicherald.com', 'thetimes.com', 'tribunemag.co.uk', 'which.co.uk'],
-  'com_other': ['abplive.com', 'africa-confidential.com', 'americanscientist.org', 'arkansasonline.com', 'asiatimes.com', 'aviationweek.com', 'barrons.com', 'bgov.com', 'bisnis.com', 'bloombergadria.com', 'bloomberglaw.com', 'bloombergtax.com', 'bmj.com', 'bnef.com', 'breakingviews.com', 'breitbart.com', 'businesslive.co.za', 'cambiocolombia.com', 'catalyst-journal.com', 'chegg.com', 'consumerreports.org', 'cookpolitical.com', 'costar.com', 'coursehero.com', 'crunchbase.com', 'dailywire.com', 'dealstreetasia.com', 'digitimes.com', 'digitimes.com.tw', 'eenews.net', 'eliteprospects.com', 'elnuevodia.com', 'euobserver.com', 'euractiv.com', 'finance.si', 'gameinformer.com', 'gazeteoksijen.com', 'geopoliticalfutures.com', 'hbrarabic.com', 'hedgehogreview.com', 'hilltimes.com', 'ideas.tikvah.org', 'ifre.com', 'iltalehti.fi', 'investing.com', 'jacobin.com', 'janes.com', 'jazziz.com', 'law360.ca', 'law360.com', 'libertiesjournal.com', 'lorientlejour.com', 'malaysiakini.com', 'micromega.net', 'mlex.com', 'mnimarkets.com', 'moodys.com', 'morningstar.com', 'motorsport.com', 'nationaljournal.com', 'nejm.org', 'news24.com', 'newsmax.com', 'newspapers.com', 'nexos.com.mx', 'ngalarabiya.com', 'note.com', 'nplusonemag.com', 'on3.com', 'pagina12.com.ar', 'patreon.com', 'penews.com', 'pff.com', 'piratewires.com', 'playboy.com', 'politicopro.com', 'pressreader.com', 'reason.com', 'rtings.com', 'sciencedirect.com', 'seekingalpha.com', 'sifted.eu', 'spacenews.com', 'springer.com', 'statista.com', 'storm.mg', 'streetinsider.com', 'studocu.com', 'substack.com', 'tabletmag.com', 'taxjournal.com', 'tempo.co', 'theinformation.com', 'thejakartapost.com', 'thelancet.com', 'theparisreview.org', 'thestar.com.my', 'tipranks.com', 'tradingview.com', 'valueresearchonline.com', 'van-magazine.com', 'voguescandinavia.com', 'worldpoliticsreview.com', 'zaobao.com.sg', 'zerohedge.com']
+  'com_other': ['abplive.com', 'africa-confidential.com', 'americanscientist.org', 'arkansasonline.com', 'asiatimes.com', 'aviationweek.com', 'barrons.com', 'bgov.com', 'bisnis.com', 'bloombergadria.com', 'bloomberglaw.com', 'bloombergtax.com', 'bmj.com', 'bnef.com', 'breakingviews.com', 'breitbart.com', 'businesslive.co.za', 'cambiocolombia.com', 'catalyst-journal.com', 'chegg.com', 'consumerreports.org', 'cookpolitical.com', 'costar.com', 'coursehero.com', 'crunchbase.com', 'dailywire.com', 'dealstreetasia.com', 'digitimes.com', 'digitimes.com.tw', 'eenews.net', 'eliteprospects.com', 'elnuevodia.com', 'euobserver.com', 'euractiv.com', 'finance.si', 'gameinformer.com', 'gazeteoksijen.com', 'geopoliticalfutures.com', 'hbrarabic.com', 'hedgehogreview.com', 'hilltimes.com', 'ideas.tikvah.org', 'ifre.com', 'iltalehti.fi', 'investing.com', 'jacobin.com', 'janes.com', 'jazziz.com', 'kompas.id', 'law360.ca', 'law360.com', 'libertiesjournal.com', 'lorientlejour.com', 'malaysiakini.com', 'micromega.net', 'mlex.com', 'mnimarkets.com', 'moodys.com', 'morningstar.com', 'motorsport.com', 'nationaljournal.com', 'nejm.org', 'news24.com', 'newsmax.com', 'newspapers.com', 'nexos.com.mx', 'ngalarabiya.com', 'note.com', 'nplusonemag.com', 'on3.com', 'pagina12.com.ar', 'patreon.com', 'penews.com', 'pff.com', 'piratewires.com', 'playboy.com', 'politicopro.com', 'pressreader.com', 'reason.com', 'rtings.com', 'sciencedirect.com', 'seekingalpha.com', 'sifted.eu', 'spacenews.com', 'springer.com', 'statista.com', 'storm.mg', 'streetinsider.com', 'studocu.com', 'substack.com', 'tabletmag.com', 'taxjournal.com', 'tempo.co', 'theinformation.com', 'thejakartapost.com', 'thelancet.com', 'theparisreview.org', 'thestar.com.my', 'tipranks.com', 'tradingview.com', 'valueresearchonline.com', 'van-magazine.com', 'voguescandinavia.com', 'worldpoliticsreview.com', 'zaobao.com.sg', 'zerohedge.com']
 };
 var nofix_sites = Object.values(nofix_sites_obj).flat().concat(custom_flex_nofix_domains);
-
-function defaultSiteSettings() {
-  return Object.fromEntries(Object.entries(defaultSites)
-    .filter(([, site]) => site.domain && !/^(###$|#options_(disable|optin)_)/.test(site.domain))
-    .map(([title, site]) => [title, site.domain]));
-}
-
-function restoreLegacySiteTitles(sites) {
-  // Older Safari builds loaded this file as Windows-1252 in the generated background page.
-  const encoder = new TextEncoder();
-  const legacyDecoder = new TextDecoder('windows-1252');
-  let restored;
-  for (const [title, {domain}] of Object.entries(defaultSites)) {
-    const legacyTitle = legacyDecoder.decode(encoder.encode(title));
-    if (legacyTitle === title || !Object.hasOwn(sites, legacyTitle) || sites[legacyTitle] !== domain)
-      continue;
-    restored ??= {...sites};
-    delete restored[legacyTitle];
-    restored[title] ??= domain;
-  }
-  return restored ?? sites;
-}

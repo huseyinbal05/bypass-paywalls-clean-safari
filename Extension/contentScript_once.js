@@ -76,14 +76,17 @@ window.setTimeout(function () {
         group = '###_cl_elmercurio_local';
         nofix = 1;
       }
-    } else if (hostname.match(/\.(de|at|ch)$/) || matchDomain(['fashionmagazine.it', 'foodservice24.pl', 'handelextra.pl', 'horizont.net', 'lebensmittelzeitung.net', 'mmponline.pl', 'textiletechnology.net', 'weltbuehne.com'])) {
+    } else if (hostname.match(/\.(de|at|ch)$/) || matchDomain(['agrarheute.com', 'fashionmagazine.it', 'foodservice24.pl', 'handelextra.pl', 'horizont.net', 'lebensmittelzeitung.net', 'mmponline.pl', 'textiletechnology.net', 'weltbuehne.com'])) {
       if (matchDomain(['berliner-kurier.de', 'weltbuehne.com']))
         group = '###_de_berliner_verlag';
       else if (document.querySelector('head > meta[name="tdm-policy"][content^="https://www.dfv.de"]'))
         group = '###_de_dfv_medien';
-      else if (hostname.endsWith('.de')) {
+      else if (hostname.endsWith('.de') || matchDomain('agrarheute.com')) {
         if (matchDomain(['bergstraesser-anzeiger.de', 'fnweb.de', 'mannheimer-morgen.de', 'schwetzinger-zeitung.de'])) {
           group = '###_de_haas_medien';
+          nofix = 1;
+        } else if (matchDomain('agrarheute.com') || document.querySelector('footer a[href^="https://www.dlv.de/"]')) {
+          group = '###_de_dlv';
           nofix = 1;
         } else if (document.querySelector('head > link[href*=".rndtech.de/"]'))
           group = '###_de_madsack';
@@ -186,7 +189,7 @@ window.setTimeout(function () {
         group = '###_ca_gcm';
       else if (document.querySelector('footer li > a[href*=".postmedia.com/"]'))
         group = '###_ca_postmedia';
-      else if (document.querySelector('div.asp_logo > a > img[src$="aspermont.png"]')) {
+      else if (document.querySelector('div.asp_logo > a > img[alt="aspermont-logo"]')) {
         group = '###_uk_aspermont';
         nofix = 1;
       } else if (document.querySelector('head > script[src*=".axate.io/"], head > script[src*=".agate.io/"]'))

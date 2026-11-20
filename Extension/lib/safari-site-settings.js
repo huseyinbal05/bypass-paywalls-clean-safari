@@ -84,3 +84,71 @@ function sameSiteSetting(first, second) {
   return keys.length === Object.keys(second).length &&
     keys.every(key => Object.hasOwn(second, key) && sameSiteSetting(first[key], second[key]));
 }
+
+function applySafariSiteOverrides() {
+  if (typeof defaultSites !== 'object' || !defaultSites)
+    return;
+
+  if (Object.hasOwn(defaultSites, 'Check for update rules at startup') &&
+      !Object.hasOwn(defaultSites, 'Check for online rule updates at startup')) {
+    const renamed = {};
+    for (const [key, value] of Object.entries(defaultSites)) {
+      renamed[key === 'Check for update rules at startup'
+        ? 'Check for online rule updates at startup'
+        : key] = value;
+    }
+    defaultSites = renamed;
+  }
+
+  const nypTitle = 'New York Post';
+  if (defaultSites[nypTitle] && !defaultSites[nypTitle].exception) {
+    defaultSites[nypTitle] = {
+      domain: 'nypost.com',
+      group: [
+        'nypost.com',
+        'nypost.djservices.io'
+      ],
+      allow_cookies: 1,
+      block_regex: /\.nypost\.com\/zephr\/feature/,
+      exception: [{
+        domain: 'nypost.djservices.io',
+        allow_cookies: 1,
+        headers_custom: defaultSites[nypTitle]['cs_param']
+      }]
+    };
+    defaultSites_grouped_domains = Object.values(defaultSites).filter(function (value) {
+      return (value.hasOwnProperty('domain') && value.domain !== '###');
+    }).map(x => x.domain);
+    defaultSites_groups_domains = [].concat.apply([], Object.values(defaultSites).filter(function (value) {
+      return value.hasOwnProperty('group');
+    }).map(x => x.group));
+    defaultSites_domains = defaultSites_grouped_domains.concat(defaultSites_groups_domains);
+    if (typeof grouped_sites === 'object' && grouped_sites) {
+      grouped_sites['nypost.com'] = defaultSites[nypTitle].group;
+    }
+  }
+}
+
+function defaultSiteSettings() {
+  return Object.fromEntries(Object.entries(defaultSites)
+    .filter(([, site]) => site.domain && !/^(###$|#options_(disable|optin)_)/.test(site.domain))
+    .map(([title, site]) => [title, site.domain]));
+}
+
+function restoreLegacySiteTitles(sites) {
+  // Older Safari builds loaded this file as Windows-1252 in the generated background page.
+  const encoder = new TextEncoder();
+  const legacyDecoder = new TextDecoder('windows-1252');
+  let restored;
+  for (const [title, {domain}] of Object.entries(defaultSites)) {
+    const legacyTitle = legacyDecoder.decode(encoder.encode(title));
+    if (legacyTitle === title || !Object.hasOwn(sites, legacyTitle) || sites[legacyTitle] !== domain)
+      continue;
+    restored ??= {...sites};
+    delete restored[legacyTitle];
+    restored[title] ??= domain;
+  }
+  return restored ?? sites;
+}
+
+applySafariSiteOverrides();

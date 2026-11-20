@@ -5,6 +5,7 @@ Updates (install zip/crx-file): https://gitflic.ru/project/magnolia1234/bpc_uplo
 Post-release
 Remove Australia News Corp
 Remove EUobserver
+Remove Kompas.id
 Remove L'Express.fr
 Remove Linda.nl
 Remove Magazyn-kuchnia.pl (no paywall)
@@ -14,16 +15,18 @@ Fix Blaze Media (js)
 Fix Bonnier News Group (fetch from archive.is)
 Fix Challenges.fr (json & js-inline)
 Fix Financial Times (videos - archive.is)
-Fix Kompas.id (pro)
+Fix Landwirtschaftsverlag (css)
 Fix Madsack Mediengruppe (images & audio-tts)
 Fix National Review (cookie)
 Fix Piaui.uol.com.br (audio-tts)
 Fix Puck.news (css)
 Fix South China Morning Post (audio-tts)
+Fix The Daily Beast (bot - archive)
 Fix The Independent (video)
 Fix Valor Economico (js-only)
 Fix Welt.de (js)
 Fix Wiwo.de (js)
+Fix WSJ (referer-only & live coverage/chart)
 Fix Wyborcza.pl Group (header)
 Update custom sites (ld_audio)
 

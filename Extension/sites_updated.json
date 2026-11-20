@@ -3,6 +3,7 @@
     "domain": "###_au_news_corp",
     "group": [],
     "allow_cookies": 1,
+    "nofix": 1,
     "upd_version": "4.4.9.6"
   },
   "Blaze Media": {
@@ -30,6 +31,29 @@
     ],
     "upd_version": "4.4.9.6"
   },
+  "Kompas.id (removed)": {
+    "domain": "kompas.id",
+    "nofix": 1,
+    "cs_block": 1,
+    "allow_cookies": 1,
+    "upd_version": "4.4.9.8"
+  },
+  "Landwirtschaftsverlag (lv.de)": {
+    "domain": "###_de_lv",
+    "group": [
+      "profi.de",
+      "topagrar.com"
+    ],
+    "allow_cookies": 1,
+    "cs_code": [{"cond":"div.container-lg>div.hidden", "rm_attrib":"class"}, {"hide_elem":"div.paragraph-paywall,div.container-lg>div.paragraph-text,div#self-promotion"}],
+    "exception": [{
+        "domain": "topagrar.com",
+        "allow_cookies": 1,
+        "cs_code": [{"cond":"div.paywall-full-content[style]", "rm_attrib":"class|style"}, {"hide_elem":"div.m-paywall__textFadeOut"}]
+      }
+    ],
+    "upd_version": "4.4.9.8"
+  },
   "National Review": {
     "domain": "nationalreview.com",
     "remove_cookies_select_drop": ["nr_meter"],
@@ -46,6 +70,13 @@
     "allow_cookies": 1,
     "ld_archive_is": "div.puck-article-page__paywall-slot|article",
     "upd_version": "4.4.9.1"
+  },
+  "The Daily Beast": {
+    "domain": "thedailybeast.com",
+    "remove_cookies_select_drop": ["blaize_session"],
+    "block_regex": "\\.thedailybeast\\.com\/zephr",
+    "useragent": "googlebot",
+    "upd_version": "4.4.9.8"
   },
   "The Economist (removed)": {
     "domain": "economist.com",

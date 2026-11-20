@@ -2,7 +2,7 @@
 
 var de_funke_medien_domains = ['abendblatt.de', 'braunschweiger-zeitung.de', 'harzkurier.de', 'ikz-online.de', 'morgenpost.de', 'nrz.de', 'otz.de', 'thueringer-allgemeine.de', 'tlz.de', 'waz.de', 'wp.de', 'wr.de'];
 var de_ippen_media_domains = ['fr.de', 'merkur.de', 'ovb-online.de'];
-var de_lv_domains = ['profi.de', 'wochenblatt.com'];
+var de_lv_domains = ['profi.de', 'topagrar.com'];
 var de_madsack_domains = ['haz.de', 'kn-online.de', 'ln-online.de', 'lvz.de', 'maz-online.de', 'neuepresse.de', 'ostsee-zeitung.de', 'rnd.de', 'saechsische.de'];
 var de_motor_presse_domains = ['aerokurier.de', 'auto-motor-und-sport.de', 'flugrevue.de', 'motorradonline.de', 'womenshealth.de'];
 var de_rp_medien_domains = ['ga.de', 'rp-online.de', 'saarbruecker-zeitung.de', 'volksfreund.de'];
@@ -1076,17 +1076,26 @@ else if (matchDomain(de_funke_medien_domains)) {
 }
 
 else if (matchDomain(de_lv_domains)) {
-  let paywall = document.querySelector('div[id^="paymentprocess-"]');
-  if (paywall) {
-    let intro = document.querySelector('div.m-paywall__textFadeOut');
-    removeDOMElement(paywall, intro);
-    let div_hidden = document.querySelector('div.paywall-full-content[style]');
-    if (div_hidden) {
-      div_hidden.removeAttribute('class');
-      div_hidden.removeAttribute('style');
+ if (matchDomain('profi.de')) {
+    let paywall = document.querySelectorAll('div.paragraph-paywall');
+    if (paywall.length) {
+      let intro = document.querySelector('div.container-lg > div.paragraph-text');
+      removeDOMElement(...paywall, intro);
+      let article_hidden = document.querySelector('div.container-lg > div.hidden');
+      if (article_hidden) {
+        article_hidden.removeAttribute('class');
+      }
+    }
+  } else if (matchDomain('topagrar.com')) {
+    let paywall = document.querySelector('div.paywall-full-content[style]');
+    if (paywall) {
+      let intro = document.querySelector('div.m-paywall__textFadeOut');
+      removeDOMElement(intro);
+      paywall.removeAttribute('class');
+      paywall.removeAttribute('style');
     }
   }
-  let ads = 'div.adZone';
+  let ads = 'div.adZone, div#self-promotion';
   hideDOMStyle(ads);
 }
 
