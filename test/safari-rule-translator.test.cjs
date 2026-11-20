@@ -68,6 +68,31 @@ test('places a right anchor at the end of a split top-level branch', () => {
   ]);
 });
 
+test('unwraps edge-anchored groups and expands mixed character classes and zero-min repetitions', () => {
+  assert.deepEqual(plain(rewriteSafariRegex(String.raw`^https://example\.test/(a\.js$|b\.js$)`)), [
+    String.raw`^https://example\.test/a\.js$`,
+    String.raw`^https://example\.test/b\.js$`,
+  ]);
+  assert.deepEqual(plain(rewriteSafariRegex(String.raw`(^https://a\.test|^https://b\.test)/paywall\.js`)), [
+    String.raw`^https://a\.test/paywall\.js`,
+    String.raw`^https://b\.test/paywall\.js`,
+  ]);
+  const cases = [
+    [String.raw`^[\w.-]+/[\da-f]{0,3}/[^\d-]{0,}$`, ['a.b-c/1f/xy', 'a_b//', 'a_b/1234/xy', 'a_b/1f/9']],
+  ];
+  for (const [source, urls] of cases) {
+    const original = new RegExp(source, 'i');
+    const candidates = rewriteSafariRegex(source);
+    assert.equal(candidates.length, 1, source);
+    const rewritten = new RegExp(candidates[0], 'i');
+    for (const url of urls)
+      assert.equal(rewritten.test(url), original.test(url), url);
+  }
+  assert.deepEqual(plain(rewriteSafariRegex(String.raw`[a-\d]`)), []);
+  assert.deepEqual(plain(rewriteSafariRegex(String.raw`[\w-z]`)), []);
+  assert.deepEqual(plain(rewriteSafariRegex('a{0}')), []);
+});
+
 test('leaves ambiguous escapes and oversized repetitions unavailable', () => {
   for (const pattern of [String.raw`\x41{3}`, String.raw`\u0041{2}`, 'a{9}', '((((a{8}){8}){8}){8}){8}'])
     assert.deepEqual(plain(rewriteSafariRegex(pattern)), [], pattern);

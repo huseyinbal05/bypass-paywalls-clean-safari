@@ -191,6 +191,7 @@ const ruleSources = new WeakMap();
 let settingProblems = {custom: [], excluded: []};
 const inactiveCustomSites = new Map();
 let versionCheck;
+let upstreamVersionAvailable = '';
 const bundledGroups = {...grouped_sites};
 const bundledNofixSites = [...nofix_sites];
 
@@ -207,7 +208,9 @@ async function readSessionState() {
   if (!ext_api.storage?.session)
     return {};
   try {
-    return await ext_api.storage.session.get(['safariSessionConfigKey', 'safariUnsupportedRequestHeaders']);
+    return await ext_api.storage.session.get([
+      'safariSessionConfigKey', 'safariUnsupportedRequestHeaders', 'safariFlexSites'
+    ]);
   } catch {
     return {};
   }
@@ -221,8 +224,100 @@ async function writeSessionState(values) {
   } catch {}
 }
 
+function saveFlexSessionState() {
+  return writeSessionState({
+    safariFlexSites: {
+      custom_flex,
+      custom_flex_domains,
+      custom_flex_not_domains,
+      nofix_groups
+    }
+  });
+}
+
+function flexGroupRule(group, custom_domain) {
+  let rules = Object.values(updatedSites).find(x => x.domain === group) ||
+    Object.values(defaultSites).find(x => x.domain === group);
+  if (rules) {
+    if (rules.hasOwnProperty('exception')) {
+      const exception_rule = rules.exception.filter(x =>
+        custom_domain === x.domain || (typeof x.domain !== 'string' && x.domain.includes(custom_domain)));
+      if (exception_rule.length)
+        rules = exception_rule[0];
+    }
+  } else {
+    rules = Object.values(customSites).find(x => x.domain === group);
+  }
+  return rules;
+}
+
+function restoreFlexSessionState(saved) {
+  if (!saved || typeof saved !== 'object')
+    return;
+  if (Array.isArray(saved.nofix_groups)) {
+    for (const group of saved.nofix_groups) {
+      if (typeof group === 'string' && group && !nofix_groups.includes(group))
+        nofix_groups.push(group);
+    }
+  }
+  if (Array.isArray(saved.custom_flex_not_domains)) {
+    for (const host of saved.custom_flex_not_domains) {
+      if (typeof host === 'string' && host && !custom_flex_not_domains.includes(host))
+        custom_flex_not_domains.push(host);
+    }
+  }
+  if (saved.custom_flex && typeof saved.custom_flex === 'object') {
+    for (const [group, domains] of Object.entries(saved.custom_flex)) {
+      if (!Array.isArray(domains))
+        continue;
+      const list = [];
+      for (const host of domains) {
+        if (typeof host !== 'string' || !host || list.includes(host))
+          continue;
+        list.push(host);
+        if (!custom_flex_domains.includes(host))
+          custom_flex_domains.push(host);
+        if (nofix_groups.includes(group)) {
+          if (!nofix_sites.includes(host))
+            nofix_sites.push(host);
+        } else if (enabledSites.includes(group) && !matchDomain(excludedSites, host)) {
+          if (!enabledSites.includes(host))
+            enabledSites.push(host);
+          const rule = flexGroupRule(group, host);
+          if (rule) {
+            addRules(host, rule, false, true);
+            if (blockedRegexes[host] && !blockedRegexesDomains.includes(host))
+              blockedRegexesDomains.push(host);
+            if (blockedJsInline[host] && !blockedJsInlineDomains.includes(host))
+              blockedJsInlineDomains.push(host);
+            if ((rule.useragent || rule.useragent_custom || rule.headers_custom || rule.referer || rule.referer_custom || rule.random_ip) &&
+                !change_headers.includes(host))
+              change_headers.push(host);
+            if (rule.random_ip && !use_random_ip.includes(host))
+              use_random_ip.push(host);
+          }
+        } else if (disabledSites.includes(group)) {
+          if (!disabledSites.includes(host))
+            disabledSites.push(host);
+        }
+      }
+      if (list.length)
+        custom_flex[group] = list;
+    }
+  }
+}
+
 function isExtensionPage(sender, path) {
   return sender.url?.split(/[?#]/)[0] === ext_api.runtime.getURL(path);
+}
+
+async function hasOriginAccess(url) {
+  try {
+    const origin = new URL(url).origin + '/*';
+    return await ext_api.permissions.contains({origins: [origin]});
+  } catch {
+    return false;
+  }
 }
 
 function compareVersions(first, second) {
@@ -380,7 +475,8 @@ async function applySiteConfiguration(sites, rules, changes, activeCustomSites =
     await writeSessionState({
       safariSessionConfigKey: hasInactiveCustom
         ? ''
-        : await sessionConfigKey(sites, rules, customSites, excludedSites)
+        : await sessionConfigKey(sites, rules, customSites, excludedSites),
+      safariFlexSites: null
     });
     await syncEarlySiteScript();
     return {ok: true};
@@ -467,6 +563,7 @@ function checkUpstreamVersion() {
     if (!isVersion(metadata?.version))
       throw new Error('Invalid upstream version');
     const newerVersion = compareVersions(metadata.version, ext_version) > 0 ? metadata.version : '';
+    upstreamVersionAvailable = newerVersion;
     const updates = {safariUpstreamVersion: newerVersion};
     if (isVersion(metadata.sites_custom_upd_version))
       updates.sites_custom_upd_version = metadata.sites_custom_upd_version;
@@ -873,7 +970,7 @@ add_session_rule = function (domain, rule, blockedRegexes_rule = '', blockedRege
 
 } // manifest v3
 
-function addRules(domain, rule, flex = false) {
+function addRules(domain, rule, flex = false, skipDnr = false) {
   if (rule.remove_cookies > 0 || rule.hasOwnProperty('remove_cookies_select_hold') || !(rule.hasOwnProperty('allow_cookies') || rule.hasOwnProperty('remove_cookies_select_drop')) || rule.cs_clear_lclstrg)
     cs_clear_lclstrg.push(domain);
   if (rule.hasOwnProperty('remove_cookies_select_drop') || rule.hasOwnProperty('remove_cookies_select_hold')) {
@@ -1030,7 +1127,7 @@ function addRules(domain, rule, flex = false) {
   if (rule.block_js_ext > 0)
     block_js_custom_ext.push(domain);
 
-  if (ext_manifest_version === 3) {
+  if (ext_manifest_version === 3 && !skipDnr) {
     init_session_rules(false, flex);
     add_session_rule(domain, rule, blockedRegexes[domain], blockedRegexesGeneral[domain], blockedJsInline[domain], use_headers_filter_obj[domain]);
     if (flex && sesRules.length)
@@ -1222,6 +1319,7 @@ async function loadSavedSiteRules(sites) {
     if (sesRules.length === 0 ? existingRules.length === 0 : existingRules.length > 0) {
       for (const rule of existingRules)
         rule_id = Math.max(rule_id, safariSourceRuleId(rule.id));
+      restoreFlexSessionState(sessionState.safariFlexSites);
       await syncEarlySiteScript();
       return;
     }
@@ -1261,8 +1359,12 @@ const siteSettingsReady = ext_api.storage.local.get({
   optInUpdate: true,
   safariRulesAttemptAt: 0,
   safariVersionAttemptAt: 0,
+  safariUpstreamVersion: '',
   optIn: false
 }).then(async items => {
+  upstreamVersionAvailable = isVersion(items.safariUpstreamVersion) &&
+    compareVersions(items.safariUpstreamVersion, ext_version) > 0
+    ? items.safariUpstreamVersion : '';
   var sites = items.sites === null ? defaultSiteSettings() : restoreLegacySiteTitles(items.sites);
   const changes = {};
   if (sites !== items.sites)
@@ -1338,10 +1440,16 @@ ext_api.storage.onChanged.addListener(function (changes, namespace) {
     return;
   if (changes.optIn)
     optin_setcookie = changes.optIn.newValue;
+  if (changes.safariUpstreamVersion) {
+    const next = changes.safariUpstreamVersion.newValue;
+    upstreamVersionAvailable = isVersion(next) && compareVersions(next, ext_version) > 0 ? next : '';
+  }
 });
 
 ext_api.runtime.onInstalled.addListener(function (details) {
-  if (details.reason === 'update') {
+  if (details.reason === 'install') {
+    ext_api.runtime.openOptionsPage();
+  } else if (details.reason === 'update') {
     siteSettingsReady.then(() => {
       if (enabledSites.includes('#options_on_update'))
         ext_api.runtime.openOptionsPage();
@@ -1431,7 +1539,7 @@ function disableJavascriptInline() {
       ['blocking', 'responseHeaders']);
 }
 
-  function runOnTab(tab) {
+  function runOnTab(tab, isUrlChange = false) {
     let tabId = tab.id;
     let url = tab.url;
     let rc_domain = matchUrlDomain(remove_cookies, url);
@@ -1543,16 +1651,21 @@ function disableJavascriptInline() {
           });
         } else if (ext_manifest_version === 3) {
           let script_world = "ISOLATED";
-          if (matchUrlDomain(['businesspost.ie', 'la-croix.com', 'ouest-france.fr'].concat(grouped_sites['###_fr_groupe_ebra']), url))
+          const mainWorldDomain = matchUrlDomain(mainWorldEnDomains.concat(mainWorldFrDomains), url);
+          if (mainWorldDomain)
             script_world = "MAIN";
-          ext_api.scripting.executeScript({
-            target: {
-              tabId: tabId,
-              allFrames: use_cs_all_frames
-            },
-            files: [lib_file, "contentScript.js", cs_local_file],
-            world: script_world
-          }).then(sendBg2csData).catch(err => false);
+          const alreadyRegisteredMain = mainWorldDomain && !isUrlChange &&
+            registeredMainMatches.includes('*://*.' + mainWorldDomain + '/*');
+          if (!alreadyRegisteredMain) {
+            ext_api.scripting.executeScript({
+              target: {
+                tabId: tabId,
+                allFrames: use_cs_all_frames
+              },
+              files: [lib_file, "contentScript.js", cs_local_file],
+              world: script_world
+            }).then(sendBg2csData).catch(err => false);
+          }
         }
         } // run cs once
         // remove cookies after page load
@@ -1596,42 +1709,67 @@ function disableJavascriptInline() {
 const earlySiteScriptId = 'early-site-script';
 const earlySiteScriptFile = 'contentScript_once_var.js';
 const earlySiteDomains = ['automobilwoche.de', 'journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr', 'nzherald.co.nz'];
+const mainWorldEnScriptId = 'main-world-site-script-en';
+const mainWorldFrScriptId = 'main-world-site-script-fr';
+const mainWorldEnDomains = ['businesspost.ie'];
+const mainWorldFrDomains = ['la-croix.com', 'ouest-france.fr'].concat(grouped_sites['###_fr_groupe_ebra']);
 let earlyScriptMatches;
+let registeredMainMatches = [];
 
-async function syncEarlySiteScript() {
-  const domains = earlySiteDomains.filter(domain =>
+async function syncRegisteredMainScript(id, sourceDomains, js, runAt, extraExcludeMatches = []) {
+  const domains = sourceDomains.filter(domain =>
     enabledSites.includes(domain) && !matchDomain(excludedSites, domain));
   const pattern = domain => '*://*.' + domain + '/*';
   const matches = domains.map(pattern);
-  const excludeMatches = excludedSites.filter(domain => matchDomain(domains, domain)).map(pattern);
+  const excludeMatches = [...new Set(
+    excludedSites.filter(domain => matchDomain(domains, domain)).map(pattern)
+      .concat(extraExcludeMatches)
+  )];
   const scripting = ext_api.scripting;
+  let activeMatches = [];
   try {
-    const [current] = await scripting.getRegisteredContentScripts({ids: [earlySiteScriptId]});
-    earlyScriptMatches = current?.matches ?? [];
+    const [current] = await scripting.getRegisteredContentScripts({ids: [id]});
+    activeMatches = current?.matches ?? [];
     if (current && !matches.length) {
-      await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
+      await scripting.unregisterContentScripts({ids: [id]});
     } else if (!current && matches.length) {
       await scripting.registerContentScripts([{
-        id: earlySiteScriptId, matches, excludeMatches, js: [earlySiteScriptFile],
-        runAt: 'document_start', world: 'MAIN', persistAcrossSessions: true
+        id, matches, excludeMatches, js, runAt, world: 'MAIN', persistAcrossSessions: true
       }]);
     } else if (current && (current.matches.join() !== matches.join() ||
-                           (current.excludeMatches ?? []).join() !== excludeMatches.join())) {
-      await scripting.updateContentScripts([{id: earlySiteScriptId, matches, excludeMatches}]);
+                           (current.excludeMatches ?? []).join() !== excludeMatches.join() ||
+                           (current.js ?? []).join() !== js.join() ||
+                           current.runAt !== runAt)) {
+      await scripting.updateContentScripts([{id, matches, excludeMatches, js, runAt}]);
     }
-    earlyScriptMatches = matches;
+    return matches;
   } catch (error) {
-    console.warn('Could not register the early Safari site script:', error);
-    if (earlyScriptMatches?.length) {
+    console.warn('Could not register Safari site script ' + id + ':', error);
+    if (activeMatches.length) {
       try {
-        await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
-        earlyScriptMatches = [];
+        await scripting.unregisterContentScripts({ids: [id]});
       } catch (unregisterError) {
-        console.warn('Could not clear the previous early Safari site script:', unregisterError);
+        console.warn('Could not clear previous Safari site script ' + id + ':', unregisterError);
       }
     }
-    earlyScriptMatches ??= [];
+    return [];
   }
+}
+
+async function syncEarlySiteScript() {
+  earlyScriptMatches = await syncRegisteredMainScript(
+    earlySiteScriptId, earlySiteDomains, [earlySiteScriptFile], 'document_start'
+  );
+  const mainEn = await syncRegisteredMainScript(
+    mainWorldEnScriptId, mainWorldEnDomains,
+    ['lib/purify.min.js', 'contentScript.js', 'cs_local/contentScript_en.js'], 'document_end'
+  );
+  const mainFrExcludes = enabledSites.includes('la-croix.com') ? ['*://kiosque.la-croix.com/*'] : [];
+  const mainFr = await syncRegisteredMainScript(
+    mainWorldFrScriptId, mainWorldFrDomains,
+    ['contentScript.js', 'cs_local/contentScript_fr.js'], 'document_end', mainFrExcludes
+  );
+  registeredMainMatches = mainEn.concat(mainFr);
 }
 
 function runEarlySiteScriptFallback(tab) {
@@ -1650,10 +1788,11 @@ ext_api.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (/^http/.test(tab.url)) {
     siteSettingsReady.then(() => {
       if ((tab_status && (tab_status === 'complete' || matchUrlDomain(runOnTab_sites, tab.url))) || (!tab_status && changeInfo.url)) {
+        let isUrlChange = Boolean(!tab_status && changeInfo.url);
         let timeout = changeInfo.url ? 500 : 0;
         setTimeout(function () {
           if (isSiteEnabled(tab)) {
-            runOnTab(tab);
+            runOnTab(tab, isUrlChange);
           }
           runOnTab_once(tab);
         }, timeout);
@@ -1942,6 +2081,8 @@ function updateBadge(activeTab) {
     }
     if (matchUrlDomain(gpw_no_badge_domains, currentUrl))
       badgeText = '';
+    if (upstreamVersionAvailable && compareVersions(upstreamVersionAvailable, ext_version) > 0)
+      badgeText = '^' + badgeText;
     let isDefaultSite = matchUrlDomain(defaultSites_domains, currentUrl);
     let isCustomSite = matchUrlDomain(customSites_domains, currentUrl);
     let isUpdatedSite = matchUrlDomain(updatedSites_domains_new, currentUrl);
@@ -2106,7 +2247,7 @@ ext_api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     return true;
   }
   if (message.request === 'custom_domain' && message.data && message.data.domain && sender.tab) {
-    siteSettingsReady.then(() => {
+    siteSettingsReady.then(async () => {
       let custom_domain = message.data.domain;
       let group = message.data.group;
       let nofix = message.data.nofix;
@@ -2123,27 +2264,25 @@ ext_api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
             if (enabledSites.includes(group)) {
               if (!enabledSites.includes(custom_domain))
                 enabledSites.push(custom_domain);
-              let rules = Object.values(updatedSites).find(x => x.domain === group) || Object.values(defaultSites).find(x => x.domain === group);
-              if (rules) {
-                if (rules.hasOwnProperty('exception')) {
-                  let exception_rule = rules.exception.filter(x => custom_domain === x.domain || (typeof x.domain !== 'string' && x.domain.includes(custom_domain)));
-                  if (exception_rule.length)
-                    rules = exception_rule[0];
-                }
-              } else
-                rules = Object.values(customSites).find(x => x.domain === group);
+              let rules = flexGroupRule(group, custom_domain);
+              await saveFlexSessionState();
               if (rules) {
                 return customFlexAddRules(custom_domain, rules, sender.tab.id);
               }
+              return;
             } else if (disabledSites.includes(group)) {
               if (!disabledSites.includes(custom_domain))
                 disabledSites.push(custom_domain);
             }
-          } else
+          } else if (!nofix_sites.includes(custom_domain)) {
             nofix_sites.push(custom_domain);
+          }
+          await saveFlexSessionState();
         }
-      } else
+      } else if (!custom_flex_not_domains.includes(custom_domain)) {
         custom_flex_not_domains.push(custom_domain);
+        await saveFlexSessionState();
+      }
     }).catch(() => {});
   }
   if (['popup_show_toggle', 'site_switch'].includes(message.request) &&
@@ -2217,6 +2356,10 @@ async function fetchExternalData(data) {
   if (data.options?.body)
     options.body = data.options.body;
   try {
+    if (!await hasOriginAccess(data.url)) {
+      console.info('Safari needs website access for ' + urlHost(data.url) + ' (enable external helper sites in Options → Opt-in).');
+      return data;
+    }
     const response = await fetch(data.url, options);
     if (!response.ok)
       return data;
@@ -2242,6 +2385,11 @@ async function fetchArticleSource(data) {
   data.html = '';
   try {
     let url = data.url_src || data.url;
+    if (!await hasOriginAccess(url)) {
+      data.blocked = true;
+      data.text_fail = 'BPC > Safari needs website access for ' + urlHost(url) + ' (enable external helper sites in Options → Opt-in):\r\n';
+      return data;
+    }
     let response = await fetch(url, {headers: data.headers});
     if (!response.ok) {
       data.blocked = true;
@@ -2252,6 +2400,12 @@ async function fetchArticleSource(data) {
       const link = html.split('<div class="TEXT-BLOCK"')[1]?.split('</div>')[0].split('href="')[1]?.split('"')[0];
       if (!link)
         return data;
+      if (!await hasOriginAccess(link)) {
+        data.url_src = '';
+        data.blocked = true;
+        data.text_fail = 'BPC > Safari needs website access for ' + urlHost(link) + ' (enable external helper sites in Options → Opt-in):\r\n';
+        return data;
+      }
       data.url_src = link;
       response = await fetch(link, {headers: data.headers});
       if (!response.ok) {

@@ -46,16 +46,38 @@ function rewriteSafariRegex(regex) {
     return regex.slice(start, cursor);
   }
 
+  function expandCharacterClass(token) {
+    const body = token.slice(1, -1);
+    const negated = body.startsWith('^') ? '^' : '';
+    const content = negated ? body.slice(1) : body;
+    let expanded = '';
+    for (let i = 0; i < content.length; i++) {
+      if (content[i] === '\\' && i + 1 < content.length) {
+        const next = content[i + 1];
+        if (next === 'w' || next === 'd') {
+          const precededByRange = i >= 2 && content[i - 1] === '-' && content[i - 2] !== '\\';
+          const followedByRange = i + 3 < content.length && content[i + 2] === '-';
+          if (precededByRange || followedByRange)
+            throw new Error('Unsupported shorthand range in character class');
+          expanded += next === 'w' ? safariRegexWordCharacters : '0-9';
+          i++;
+          continue;
+        }
+        expanded += content.slice(i, i + 2);
+        i++;
+        continue;
+      }
+      expanded += content[i];
+    }
+    return '[' + negated + expanded + ']';
+  }
+
   function readCharacterClass() {
     const start = cursor++;
     while (cursor < regex.length) {
       const character = regex[cursor++];
-      if (character === ']') {
-        const token = regex.slice(start, cursor);
-        // In these classes a hyphen is literal, so expanding the escape preserves its position.
-        const wordClass = /^\[(-?)\\w(-?)\]$/.exec(token);
-        return wordClass ? '[' + wordClass[1] + safariRegexWordCharacters + wordClass[2] + ']' : token;
-      }
+      if (character === ']')
+        return expandCharacterClass(regex.slice(start, cursor));
       if (character === '\\')
         cursor++;
     }
@@ -77,9 +99,14 @@ function rewriteSafariRegex(regex) {
       throw new Error('Unclosed group');
     if (alternatives.length > 1 && /^[?*+{]$/.test(regex[cursor] ?? ''))
       throw new Error('Quantified alternatives');
-    // An outer group can enclose a branch with an anchor. WebKit requires that anchor
-    // at the edge of the filter, so drop the wrapper when no other tokens depend on it.
-    if (start === 0 && cursor === regex.length && alternatives.length > 1)
+    // WebKit requires anchors at the edge of the filter, so drop the wrapper when
+    // splitting a group at the start or end of the pattern that contains edge anchors.
+    const unwrapForEdgeAnchor = alternatives.length > 1 && (
+      (start === 0 && cursor === regex.length) ||
+      (start === 0 && alternatives.some(alternative => alternative.startsWith('^'))) ||
+      (cursor === regex.length && alternatives.some(alternative => alternative.endsWith('$')))
+    );
+    if (unwrapForEdgeAnchor)
       return alternatives;
     return alternatives.map(alternative => opening + alternative + ')');
   }
@@ -94,9 +121,10 @@ function rewriteSafariRegex(regex) {
     const [, lower, upper] = quantifier;
     const min = Number(lower);
     const max = upper === undefined ? min : upper === '' ? Infinity : Number(upper);
-    if (min === 0 || min > safariRegexRepeatLimit ||
+    const expandedCopies = max === Infinity ? min + 1 : max;
+    if (max === 0 || min > safariRegexRepeatLimit ||
         (max !== Infinity && max > safariRegexRepeatLimit) ||
-        atom.length * (max === Infinity ? min + 1 : max) > safariRegexLengthLimit)
+        (atom.length + 1) * expandedCopies > safariRegexLengthLimit)
       throw new Error('Repetition outside the supported range');
 
     cursor += quantifier[0].length;
