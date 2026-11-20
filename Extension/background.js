@@ -311,15 +311,6 @@ function isExtensionPage(sender, path) {
   return sender.url?.split(/[?#]/)[0] === ext_api.runtime.getURL(path);
 }
 
-async function hasOriginAccess(url) {
-  try {
-    const origin = new URL(url).origin + '/*';
-    return await ext_api.permissions.contains({origins: [origin]});
-  } catch {
-    return false;
-  }
-}
-
 function compareVersions(first, second) {
   const a = first.split('.').map(Number);
   const b = second.split('.').map(Number);
@@ -1539,7 +1530,7 @@ function disableJavascriptInline() {
       ['blocking', 'responseHeaders']);
 }
 
-  function runOnTab(tab, isUrlChange = false) {
+  function runOnTab(tab) {
     let tabId = tab.id;
     let url = tab.url;
     let rc_domain = matchUrlDomain(remove_cookies, url);
@@ -1651,21 +1642,16 @@ function disableJavascriptInline() {
           });
         } else if (ext_manifest_version === 3) {
           let script_world = "ISOLATED";
-          const mainWorldDomain = matchUrlDomain(mainWorldEnDomains.concat(mainWorldFrDomains), url);
-          if (mainWorldDomain)
+          if (matchUrlDomain(['businesspost.ie', 'la-croix.com', 'ouest-france.fr'].concat(grouped_sites['###_fr_groupe_ebra']), url))
             script_world = "MAIN";
-          const alreadyRegisteredMain = mainWorldDomain && !isUrlChange &&
-            registeredMainMatches.includes('*://*.' + mainWorldDomain + '/*');
-          if (!alreadyRegisteredMain) {
-            ext_api.scripting.executeScript({
-              target: {
-                tabId: tabId,
-                allFrames: use_cs_all_frames
-              },
-              files: [lib_file, "contentScript.js", cs_local_file],
-              world: script_world
-            }).then(sendBg2csData).catch(err => false);
-          }
+          ext_api.scripting.executeScript({
+            target: {
+              tabId: tabId,
+              allFrames: use_cs_all_frames
+            },
+            files: [lib_file, "contentScript.js", cs_local_file],
+            world: script_world
+          }).then(sendBg2csData).catch(err => false);
         }
         } // run cs once
         // remove cookies after page load
@@ -1709,67 +1695,46 @@ function disableJavascriptInline() {
 const earlySiteScriptId = 'early-site-script';
 const earlySiteScriptFile = 'contentScript_once_var.js';
 const earlySiteDomains = ['automobilwoche.de', 'journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr', 'nzherald.co.nz'];
-const mainWorldEnScriptId = 'main-world-site-script-en';
-const mainWorldFrScriptId = 'main-world-site-script-fr';
-const mainWorldEnDomains = ['businesspost.ie'];
-const mainWorldFrDomains = ['la-croix.com', 'ouest-france.fr'].concat(grouped_sites['###_fr_groupe_ebra']);
 let earlyScriptMatches;
-let registeredMainMatches = [];
 
-async function syncRegisteredMainScript(id, sourceDomains, js, runAt, extraExcludeMatches = []) {
-  const domains = sourceDomains.filter(domain =>
+async function syncEarlySiteScript() {
+  const domains = earlySiteDomains.filter(domain =>
     enabledSites.includes(domain) && !matchDomain(excludedSites, domain));
   const pattern = domain => '*://*.' + domain + '/*';
   const matches = domains.map(pattern);
-  const excludeMatches = [...new Set(
-    excludedSites.filter(domain => matchDomain(domains, domain)).map(pattern)
-      .concat(extraExcludeMatches)
-  )];
+  const excludeMatches = excludedSites.filter(domain => matchDomain(domains, domain)).map(pattern);
   const scripting = ext_api.scripting;
-  let activeMatches = [];
   try {
-    const [current] = await scripting.getRegisteredContentScripts({ids: [id]});
-    activeMatches = current?.matches ?? [];
+    const registered = await scripting.getRegisteredContentScripts();
+    const staleIds = registered.map(script => script.id).filter(id => id !== earlySiteScriptId);
+    if (staleIds.length)
+      await scripting.unregisterContentScripts({ids: staleIds});
+    const current = registered.find(script => script.id === earlySiteScriptId);
+    earlyScriptMatches = current?.matches ?? [];
     if (current && !matches.length) {
-      await scripting.unregisterContentScripts({ids: [id]});
+      await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
     } else if (!current && matches.length) {
       await scripting.registerContentScripts([{
-        id, matches, excludeMatches, js, runAt, world: 'MAIN', persistAcrossSessions: true
+        id: earlySiteScriptId, matches, excludeMatches, js: [earlySiteScriptFile],
+        runAt: 'document_start', world: 'MAIN', persistAcrossSessions: true
       }]);
     } else if (current && (current.matches.join() !== matches.join() ||
-                           (current.excludeMatches ?? []).join() !== excludeMatches.join() ||
-                           (current.js ?? []).join() !== js.join() ||
-                           current.runAt !== runAt)) {
-      await scripting.updateContentScripts([{id, matches, excludeMatches, js, runAt}]);
+                           (current.excludeMatches ?? []).join() !== excludeMatches.join())) {
+      await scripting.updateContentScripts([{id: earlySiteScriptId, matches, excludeMatches}]);
     }
-    return matches;
+    earlyScriptMatches = matches;
   } catch (error) {
-    console.warn('Could not register Safari site script ' + id + ':', error);
-    if (activeMatches.length) {
+    console.warn('Could not register the early Safari site script:', error);
+    if (earlyScriptMatches?.length) {
       try {
-        await scripting.unregisterContentScripts({ids: [id]});
+        await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
+        earlyScriptMatches = [];
       } catch (unregisterError) {
-        console.warn('Could not clear previous Safari site script ' + id + ':', unregisterError);
+        console.warn('Could not clear the previous early Safari site script:', unregisterError);
       }
     }
-    return [];
+    earlyScriptMatches ??= [];
   }
-}
-
-async function syncEarlySiteScript() {
-  earlyScriptMatches = await syncRegisteredMainScript(
-    earlySiteScriptId, earlySiteDomains, [earlySiteScriptFile], 'document_start'
-  );
-  const mainEn = await syncRegisteredMainScript(
-    mainWorldEnScriptId, mainWorldEnDomains,
-    ['lib/purify.min.js', 'contentScript.js', 'cs_local/contentScript_en.js'], 'document_end'
-  );
-  const mainFrExcludes = enabledSites.includes('la-croix.com') ? ['*://kiosque.la-croix.com/*'] : [];
-  const mainFr = await syncRegisteredMainScript(
-    mainWorldFrScriptId, mainWorldFrDomains,
-    ['contentScript.js', 'cs_local/contentScript_fr.js'], 'document_end', mainFrExcludes
-  );
-  registeredMainMatches = mainEn.concat(mainFr);
 }
 
 function runEarlySiteScriptFallback(tab) {
@@ -1788,11 +1753,10 @@ ext_api.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (/^http/.test(tab.url)) {
     siteSettingsReady.then(() => {
       if ((tab_status && (tab_status === 'complete' || matchUrlDomain(runOnTab_sites, tab.url))) || (!tab_status && changeInfo.url)) {
-        let isUrlChange = Boolean(!tab_status && changeInfo.url);
         let timeout = changeInfo.url ? 500 : 0;
         setTimeout(function () {
           if (isSiteEnabled(tab)) {
-            runOnTab(tab, isUrlChange);
+            runOnTab(tab);
           }
           runOnTab_once(tab);
         }, timeout);
@@ -2356,10 +2320,6 @@ async function fetchExternalData(data) {
   if (data.options?.body)
     options.body = data.options.body;
   try {
-    if (!await hasOriginAccess(data.url)) {
-      console.info('Safari needs website access for ' + urlHost(data.url) + ' (enable external helper sites in Options → Opt-in).');
-      return data;
-    }
     const response = await fetch(data.url, options);
     if (!response.ok)
       return data;
@@ -2385,11 +2345,6 @@ async function fetchArticleSource(data) {
   data.html = '';
   try {
     let url = data.url_src || data.url;
-    if (!await hasOriginAccess(url)) {
-      data.blocked = true;
-      data.text_fail = 'BPC > Safari needs website access for ' + urlHost(url) + ' (enable external helper sites in Options → Opt-in):\r\n';
-      return data;
-    }
     let response = await fetch(url, {headers: data.headers});
     if (!response.ok) {
       data.blocked = true;
@@ -2400,12 +2355,6 @@ async function fetchArticleSource(data) {
       const link = html.split('<div class="TEXT-BLOCK"')[1]?.split('</div>')[0].split('href="')[1]?.split('"')[0];
       if (!link)
         return data;
-      if (!await hasOriginAccess(link)) {
-        data.url_src = '';
-        data.blocked = true;
-        data.text_fail = 'BPC > Safari needs website access for ' + urlHost(link) + ' (enable external helper sites in Options → Opt-in):\r\n';
-        return data;
-      }
       data.url_src = link;
       response = await fetch(link, {headers: data.headers});
       if (!response.ok) {

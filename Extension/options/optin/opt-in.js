@@ -87,45 +87,6 @@ window.addEventListener("load", function () {
 
     }// custom_switch
 
-    const helperEnabled = document.getElementById('helper-enabled');
-    const helperStatus = document.getElementById('helper-status');
-    const helperEnable = document.getElementById('helper-enable');
-    const helperDisable = document.getElementById('helper-disable');
-
-    function refreshHelperAccess() {
-        return ext_api.permissions.contains({origins: safariHelperOrigins}).then(granted => {
-            helperEnabled.textContent = granted ? 'YES' : 'NO';
-        }).catch(() => {
-            helperEnabled.textContent = 'NO';
-        });
-    }
-    refreshHelperAccess();
-
-    helperEnable.addEventListener('click', async () => {
-        helperStatus.textContent = '';
-        try {
-            const granted = await requestHelperOriginsAccess();
-            helperEnabled.textContent = granted ? 'YES' : 'NO';
-            if (!granted)
-                helperStatus.textContent = 'Allow access to these helper domains (or All Websites) in Safari’s extension settings.';
-        } catch {
-            helperStatus.textContent = 'Could not request helper site permissions.';
-        }
-    });
-
-    helperDisable.addEventListener('click', async () => {
-        helperStatus.textContent = '';
-        try {
-            const removed = await ext_api.permissions.remove({origins: safariHelperOrigins});
-            if (removed)
-                helperEnabled.textContent = 'NO';
-            else
-                helperStatus.textContent = 'Revoke helper site access in Safari → Settings → Extensions if needed.';
-        } catch {
-            helperStatus.textContent = 'Revoke helper site access in Safari → Settings → Extensions if needed.';
-        }
-    });
-
     const updateEnabled = document.getElementById('update-enabled');
     const updateStatus = document.getElementById('update-status');
     const updateEnable = document.getElementById('update-enable');
