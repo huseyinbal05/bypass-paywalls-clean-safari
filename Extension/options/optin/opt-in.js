@@ -1,18 +1,12 @@
-var ext_api = chrome || browser;
+var ext_api = browser;
 var manifestData = ext_api.runtime.getManifest();
-var ext_chromium = !!manifestData.key;
-var ext_manifest_version = manifestData.manifest_version;
-var navigator_ua = navigator.userAgent;
-var navigator_ua_mobile = navigator_ua.toLowerCase().includes('mobile');
-var chrome_android_browser = navigator_ua_mobile && ext_chromium;
 var custom_switch = ((manifestData.optional_permissions && manifestData.optional_permissions.length) || (manifestData.optional_host_permissions && manifestData.optional_host_permissions.length));
 
 window.addEventListener("load", function () {
     document.getElementById("button-close").addEventListener("click", function () {
         ext_api.storage.local.set({
             "optInShown": true,
-            "customShown": true,
-            "fetchShown": true
+            "customShown": true
         });
         window.close();
     });
@@ -21,7 +15,6 @@ window.addEventListener("load", function () {
     ext_api.storage.local.get("optIn", function (result) {
         opt_in_enabled.innerText = result.optIn ? 'YES' : 'NO';
     });
-    var mv3_remove_perm_msg = document.getElementById('mv3-remove-perm-msg');
 
     document.getElementById("optin-enable").addEventListener("click", function () {
         ext_api.storage.local.set({
@@ -40,6 +33,7 @@ window.addEventListener("load", function () {
     });
 
     var custom_enabled = document.getElementById('custom-enabled');
+    var custom_status = document.getElementById('custom-status');
     ext_api.permissions.contains({
         origins: ["*://*/*"]
     }, function (result) {
@@ -50,16 +44,10 @@ window.addEventListener("load", function () {
         }
     });
 
-    var custom_prompt = document.getElementById('custom-prompt');
-    if (chrome_android_browser) {
-      var android_span = document.createElement('span');
-      android_span.innerText = '* to enable the custom sites opt-in on Android you may need to use the android-custom crx-release.';
-      custom_prompt.appendChild(android_span);
-    }
-
     if (custom_switch) {
 
     document.querySelector('#custom-enable').addEventListener('click', function (event) {
+        custom_status.textContent = '';
         ext_api.permissions.request({
             origins: ["*://*/*"]
         }, function (granted) {
@@ -68,10 +56,9 @@ window.addEventListener("load", function () {
                 ext_api.storage.local.set({
                     "customOptIn": true
                 });
-                if (ext_manifest_version === 3)
-                  mv3_remove_perm_msg.innerText = '';
             } else {
                 custom_enabled.innerText = 'NO';
+                custom_status.textContent = 'Allow access to All Websites in Safari’s extension settings to enable custom sites.';
             }
             ext_api.storage.local.set({
                 "customShown": true
@@ -80,6 +67,7 @@ window.addEventListener("load", function () {
     });
 
     document.querySelector('#custom-disable').addEventListener('click', function (event) {
+        custom_status.textContent = '';
         ext_api.permissions.remove({
             origins: ["*://*/*"]
         }, function (removed) {
@@ -88,10 +76,8 @@ window.addEventListener("load", function () {
                 ext_api.storage.local.set({
                     "customOptIn": false
                 });
-                if (ext_manifest_version === 3) {
-                  mv3_remove_perm_msg.innerText = 'Extension will be reloaded to apply changes in optional host permissions.';
-                  ext_api.runtime.reload();
-                }
+            } else {
+                custom_status.textContent = 'Revoke All Websites access in Safari → Settings → Extensions if needed.';
             }
             ext_api.storage.local.set({
                 "customShown": true
@@ -101,52 +87,49 @@ window.addEventListener("load", function () {
 
     }// custom_switch
 
-    var update_enabled = document.getElementById('update-enabled');
-    ext_api.storage.local.get({optInUpdate: true}, function (result) {
-        update_enabled.innerText = result.optInUpdate ? 'YES' : 'NO';
-    });
+    const updateEnabled = document.getElementById('update-enabled');
+    const updateStatus = document.getElementById('update-status');
+    const updateEnable = document.getElementById('update-enable');
+    const updateDisable = document.getElementById('update-disable');
 
-    document.getElementById("update-enable").addEventListener("click", function () {
-        ext_api.storage.local.set({
-            "optInUpdate": true
-        });
-        update_enabled.innerText = 'YES';
-    });
-
-    document.getElementById("update-disable").addEventListener("click", function () {
-        ext_api.storage.local.set({
-            "optInUpdate": false
-        });
-        update_enabled.innerText = 'NO';
-    });
-
-    if (!ext_chromium) { // fetch consent (Firefox only)
-
-    var fetch_enabled = document.getElementById('fetch-enabled');
-    ext_api.storage.local.get("optInFetch", function (result) {
-        fetch_enabled.innerText = result.optInFetch ? 'YES' : 'NO';
-    });
-
-    document.getElementById("fetch-enable").addEventListener("click", function () {
-        ext_api.storage.local.set({
-            "optInFetch": true,
-            "fetchShown": true
-        });
-        fetch_enabled.innerText = 'YES';
-    });
-
-    document.getElementById("fetch-disable").addEventListener("click", function () {
-        ext_api.storage.local.set({
-            "optInFetch": false,
-            "fetchShown": true
-        });
-        fetch_enabled.innerText = 'NO';
-    });
-
-    } else {
-      let fetch_prompt = document.querySelector('div#fetch-prompt');
-      if (fetch_prompt)
-        fetch_prompt.style = 'display: none';
+    function showUpdatePreference(enabled) {
+        updateEnabled.textContent = enabled ? 'YES' : 'NO';
     }
 
+    function setUpdateButtonsDisabled(disabled) {
+        updateEnable.disabled = disabled;
+        updateDisable.disabled = disabled;
+    }
+
+    async function saveUpdatePreference(enabled) {
+        setUpdateButtonsDisabled(true);
+        updateStatus.textContent = '';
+        try {
+            if (enabled && !await requestUpstreamAccess()) {
+                updateStatus.textContent = 'Allow access to gitflic.ru in Safari’s extension settings to check for updates.';
+                return;
+            }
+            await ext_api.storage.local.set({optInUpdate: enabled});
+            showUpdatePreference(enabled);
+        } catch {
+            updateStatus.textContent = 'Could not save the update preference.';
+        } finally {
+            setUpdateButtonsDisabled(false);
+        }
+    }
+
+    Promise.all([
+        ext_api.storage.local.get({optInUpdate: true}),
+        ext_api.permissions.contains({origins: ['https://gitflic.ru/*']}).catch(() => false)
+    ]).then(([{optInUpdate}, hasUpstreamAccess]) => {
+        showUpdatePreference(optInUpdate);
+        if (optInUpdate && !hasUpstreamAccess)
+            updateStatus.textContent = 'Click Enable or allow access to gitflic.ru in Safari’s extension settings to run update checks.';
+        setUpdateButtonsDisabled(false);
+    }).catch(() => {
+        updateStatus.textContent = 'Could not load the update preference.';
+    });
+
+    updateEnable.addEventListener('click', () => saveUpdatePreference(true));
+    updateDisable.addEventListener('click', () => saveUpdatePreference(false));
 });

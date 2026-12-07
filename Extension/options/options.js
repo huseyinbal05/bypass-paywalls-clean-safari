@@ -1,43 +1,47 @@
-var ext_api = chrome || browser;
+var ext_api = browser;
 
-// Saves options to ext_api.storage
-function save_options(event) {
-  var inputEls = document.querySelectorAll('#bypass_sites input');
-  var sites = {};
-  
-  var sites = Array.from(inputEls).reduce(function (memo, inputEl) {
-    if (inputEl.checked) {
-      memo[inputEl.dataset.key] = inputEl.dataset.value;
+// Save the selection only after Safari applies the corresponding network rules.
+async function save_options() {
+  const inputs = Array.from(document.querySelectorAll('#bypass_sites input'));
+  const sites = Object.fromEntries(inputs.filter(input => input.checked)
+    .map(input => [input.dataset.key, input.dataset.value]));
+  const buttons = document.querySelectorAll('#save, #save_top');
+  const error = document.getElementById('error');
+  error.textContent = '';
+  for (const button of buttons)
+    button.disabled = true;
+
+  try {
+    const result = await ext_api.runtime.sendMessage({request: 'save_site_selection', sites});
+    if (!result?.ok) {
+      error.textContent = result?.detail || (result?.ruleApplyFailed
+        ? 'Safari rejected the network rules. Your previous selections are still saved.'
+        : 'Could not save site selections.');
+      return;
     }
-    return memo;
-  }, {});
-  
-  ext_api.storage.local.set({
-    sites: sites
-  }, function () {
-    // Update status to let user know options were saved.
-    if (event) {
-      var status_label = document.querySelectorAll('[id^="status"]');
-      for (let status of status_label) {
-        status.textContent = 'Options saved.';
-        setTimeout(function () {
-          status.textContent = '';
-        }, 800);
-      }
+
+    for (const status of document.querySelectorAll('[id^="status"]')) {
+      status.textContent = 'Options saved.';
+      setTimeout(() => { status.textContent = ''; }, 800);
     }
-  });
+  } catch (failure) {
+    error.textContent = 'Could not save site selections.';
+  } finally {
+    for (const button of buttons)
+      button.disabled = false;
+  }
 }
 
 // Restores checkbox input states using the preferences stored in ext_api.storage.
 function renderOptions() {
   var labelEl;
   ext_api.storage.local.get({
-    sites: {},
+    sites: null,
     sites_updated: {},
     sites_custom: {},
     sites_excluded: []
   }, function (items) {
-    var sites = items.sites;
+    var sites = items.sites === null ? defaultSiteSettings() : restoreLegacySiteTitles(items.sites);
     var sites_updated = filterObject(items.sites_updated, function (val, key) {
       return !val.nofix
     });
@@ -47,18 +51,24 @@ function renderOptions() {
     var sites_custom_domains_new = Object.values(sites_custom).filter(x => x.domain && !defaultSites_domains.includes(x.domain)).map(x => x.group ? x.group.split(',').map(x => x.trim()) : x.domain).flat();
     var sites_custom_perm_domains_new = Object.values(sites_custom).filter(x => x.block_host_perm_add).map(x => x.block_host_perm_add.split(',').filter(x => x).map(x => x.trim())).flat();
 
-    var perm_origins = sites_custom_domains_new.concat(sites_updated_domains_new, sites_custom_perm_domains_new, sites_updated_perm_domains_new).filter(x => !x.includes('###')).map(x => '*://*.' + x + '/*');
+    var perm_origins = [...new Set(sites_custom_domains_new.concat(sites_updated_domains_new, sites_custom_perm_domains_new, sites_updated_perm_domains_new)
+      .filter(x => typeof x === 'string' && !x.includes('###') && /^[a-z0-9_.-]+$/i.test(x)))]
+      .map(x => '*://*.' + x + '/*');
     var perm_custom = document.getElementById('perm-custom');
-    ext_api.permissions.contains({
-      origins: perm_origins
-    }, function (result) {
-      if (result) {
-        perm_custom.innerText = '';
-      } else {
-        perm_custom.textContent = ">> check host (domain) permissions for custom/updated sites";
-        perm_custom.style.margin = '10px';
-      }
-    });
+    if (!perm_origins.length) {
+      perm_custom.innerText = '';
+    } else {
+      ext_api.permissions.contains({
+        origins: perm_origins
+      }, function (result) {
+        if (result) {
+          perm_custom.innerText = '';
+        } else {
+          perm_custom.textContent = ">> check host (domain) permissions for custom/updated sites";
+          perm_custom.style.margin = '10px';
+        }
+      });
+    }
 
     var sites_excluded = items.sites_excluded;
     var sitesEl = document.getElementById('bypass_sites');
@@ -99,7 +109,7 @@ function renderOptions() {
         inputEl.type = 'checkbox';
         inputEl.dataset.key = key;
         inputEl.dataset.value = domain;
-        inputEl.checked = Object.keys(sites).some(title => compareKey(title, key)) && !sites_excluded.includes(domain);
+        inputEl.checked = Object.keys(sites).some(title => compareKey(title, key));
         if (domain !== '###') {
           labelEl.appendChild(inputEl);
         } else {
@@ -119,7 +129,6 @@ function renderOptions() {
     labelEl = document.createElement('label');
     labelEl.appendChild(document.createTextNode(sites_excluded.join()));
     sitesEl.appendChild(labelEl);
-    save_options();
   });
 }
 
@@ -203,15 +212,47 @@ function closeButton() {
   window.close();
 }
 
-function check_sites_updated() {
-  ext_api.runtime.sendMessage({request: 'check_sites_updated'});
-  location.reload();
+async function changeSiteRules(event) {
+  const button = event.currentTarget;
+  const errorMessage = document.getElementById('error');
+  button.disabled = true;
+  try {
+    if (button.id === 'check_sites_updated' && !await requestUpstreamAccess())
+      return showUpdateError('Allow access to gitflic.ru in Safari’s extension settings to check online rules.');
+    const result = await ext_api.runtime.sendMessage({request: button.id});
+    if (!result?.ok) {
+      const explanation = result?.needsPermission
+        ? 'Allow access to gitflic.ru in Safari’s extension settings to check online rules.'
+        : result?.superseded
+          ? 'A newer rule update took priority.'
+          : result?.ruleApplyFailed
+            ? 'Safari rejected the network rules. Your previous rules are still saved.'
+            : 'Could not update site rules. Your previous rules are still saved.';
+      return showUpdateError(explanation);
+    }
+    location.reload();
+  } catch (error) {
+    showUpdateError('Could not update site rules. Your previous rules are still saved.');
+  }
+
+  function showUpdateError(message) {
+    errorMessage.textContent = message;
+    button.disabled = false;
+  }
 }
 
-function clear_sites_updated() {
-  ext_api.runtime.sendMessage({request: 'clear_sites_updated'});
-  location.reload();
+function renderSavedSettingProblems(problems) {
+  const status = document.getElementById('saved-setting-problems');
+  const entries = [...(problems?.custom ?? []), ...(problems?.excluded ?? [])];
+  status.textContent = entries.length ? 'Saved entries Safari could not apply: ' + entries.join(' · ') : '';
+  status.hidden = !entries.length;
 }
+
+ext_api.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.safariSettingProblems)
+    renderSavedSettingProblems(changes.safariSettingProblems.newValue);
+});
+ext_api.storage.local.get('safariSettingProblems').then(({safariSettingProblems}) => renderSavedSettingProblems(safariSettingProblems));
 
 function compareKey(firstStr, secondStr) {
   return firstStr.toLowerCase().replace(/\s\(.*\)/, '') === secondStr.toLowerCase().replace(/\s\(.*\)/, '');
@@ -230,6 +271,6 @@ document.getElementById('save_top').addEventListener('click', save_options);
 document.getElementById('select-all').addEventListener('click', selectAll);
 document.getElementById('select-none').addEventListener('click', selectNone);
 document.getElementById('button-close').addEventListener('click', closeButton);
-document.getElementById('check_sites_updated').addEventListener('click', check_sites_updated);
-document.getElementById('clear_sites_updated').addEventListener('click', clear_sites_updated);
+document.getElementById('check_sites_updated').addEventListener('click', changeSiteRules);
+document.getElementById('clear_sites_updated').addEventListener('click', changeSiteRules);
 document.getElementById('search').addEventListener('input', handleSearch);

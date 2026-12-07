@@ -7,6 +7,7 @@
     <title>Bypass Paywalls Clean (opt-in)</title>
     <link rel="stylesheet" href="../options_all.css"/>
     <link rel="stylesheet" href="opt-in.css"/>
+    <script src="../upstream.js"></script>
     <script src="opt-in.js"></script>
   </head>
 
@@ -22,29 +23,18 @@
       <div id="custom-container">
         <button id="custom-enable">Enable</button>
         <button id="custom-disable">Disable</button>
-        <span id="mv3-remove-perm-msg" style="color: red;">
       </div>
+      <p id="custom-status" role="status"></p>
     </div>
     <div id="update-prompt">
-      <p><strong>check update opt-in</strong></p>
-      <p>Check for update of version (on startup and when opening options):</br>
-      <p>check update enabled: <span id="update-enabled"></span></p>
+      <p><strong>Check for updates</strong></p>
+      <p>Check for a newer upstream version at startup and when opening Options.</p>
+      <p>Update checks enabled: <span id="update-enabled"></span></p>
       <div id="update-container">
-        <button id="update-enable">Enable</button>
-        <button id="update-disable">Disable</button>
+        <button id="update-enable" disabled>Enable</button>
+        <button id="update-disable" disabled>Disable</button>
       </div>
-    </div>
-    <div id="fetch-prompt">
-      <p><strong>fetch consent opt-in</strong></p>
-      For some sites (see options) the full article content is fetched from an external site (like archive.is).</br>
-      This requires a 'data transmission' (no data collection by add-on) of the article-url to this external site.</br>
-      If you disable 'fetch consent' (default setting) this add-on will not work for these sites.</br>
-      </p>
-      <p>Fetch enabled: <span id="fetch-enabled"></span></p>
-      <div id="fetch-container">
-        <button id="fetch-enable">Enable</button>
-        <button id="fetch-disable">Disable</button>
-      </div>
+      <p id="update-status" role="status"></p>
     </div>
     <div id="opt-in-prompt">
       <p><strong>setCookie opt-in</strong></p>

@@ -1,6 +1,5 @@
-var ext_api = chrome || browser;
+var ext_api = browser;
 var manifestData = ext_api.runtime.getManifest();
-var ext_chromium = !!manifestData.key;
 var ext_manifest_version = manifestData.manifest_version;
 var navigator_ua = navigator.userAgent;
 var navigator_ua_mobile = navigator_ua.toLowerCase().includes('mobile');
@@ -12,7 +11,7 @@ ext_api.tabs.query({
   currentWindow: true
 }, function (tabs) {
   let tab = tabs && tabs[0];
-  if (tab && ((tab.url && ((tab.url === 'about:blank' && tab.title !== 'about:blank') || tab.url.startsWith('https://codebeautify.org/htmlviewer'))) || (!tab.url && ext_chromium && tab.openerTabId))) {
+  if (tab && ((tab.url && ((tab.url === 'about:blank' && tab.title !== 'about:blank') || tab.url.startsWith('https://codebeautify.org/htmlviewer'))))) {
     let tabId = tab.id;
     if (ext_manifest_version === 2) {
       ext_api.tabs.executeScript(tabId, {
@@ -31,39 +30,47 @@ ext_api.tabs.query({
   }
 });
 
-function popup_show_toggle(domain, enabled) {
-  if (domain) {
-    var site_switch_span = document.getElementById('site_switch_span');
-    let labelEl = document.createElement('label');
-    labelEl.setAttribute('class', 'switch');
-    let inputEl = document.createElement('input');
-    inputEl.setAttribute('id', 'site_switch');
-    inputEl.setAttribute('type', 'checkbox');
-    if (enabled)
-      inputEl.setAttribute('checked', true);
-    labelEl.appendChild(inputEl);
-    let spanEl = document.createElement('span');
-    spanEl.setAttribute('class', 'slider round');
-    spanEl.setAttribute('title', 'en/disable current site/group in BPC');
-    labelEl.appendChild(spanEl);
-    site_switch_span.appendChild(labelEl);
-    document.getElementById("site_switch").addEventListener('click', function () {
-      ext_api.runtime.sendMessage({
-        request: 'site_switch'
-      });
-      //open(location).close();
-    });
+async function showSiteToggle() {
+  let site;
+  try {
+    site = await ext_api.runtime.sendMessage({request: 'popup_show_toggle'});
+  } catch {
+    return;
   }
-};
+  if (!site?.ok)
+    return;
 
-ext_api.runtime.sendMessage({
-  request: 'popup_show_toggle'
-});
-ext_api.runtime.onMessage.addListener(function (message, sender) {
-  if (message.msg === 'popup_show_toggle' && message.data) {
-    popup_show_toggle(message.data.domain, message.data.enabled)
-  }
-});
+  const label = document.createElement('label');
+  label.className = 'switch';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.id = 'site_switch';
+  input.checked = site.selected;
+  input.setAttribute('aria-label', 'Enable rules for this site or group');
+  const slider = document.createElement('span');
+  slider.className = 'slider round';
+  label.append(input, slider);
+  document.getElementById('site_switch_span').append(label);
+
+  const error = document.getElementById('site-switch-error');
+  input.addEventListener('change', async () => {
+    const requested = input.checked;
+    input.disabled = true;
+    error.textContent = '';
+    try {
+      const result = await ext_api.runtime.sendMessage({request: 'site_switch'});
+      if (!result?.ok)
+        throw new Error(result?.detail || 'Could not change site selection.');
+    } catch (failure) {
+      input.checked = !requested;
+      error.textContent = failure?.message || 'Could not change site selection.';
+    } finally {
+      input.disabled = false;
+    }
+  });
+}
+
+showSiteToggle();
 
 var cookie_domain;
 ext_api.tabs.query({
@@ -77,6 +84,8 @@ ext_api.tabs.query({
 });
 
 document.getElementById("clear_cookies").addEventListener('click', function () {
+if (!cookie_domain)
+  return;
 if (custom_switch)
   ext_api.permissions.request({
     origins: ["*://*." + cookie_domain + "/*"]
@@ -173,7 +182,7 @@ function new_tab(url) {
 }
 
 window.setTimeout(function () {
-  if (!ext_chromium && navigator_ua_mobile) {
+  if (navigator_ua_mobile) {
     let ext_links = document.querySelectorAll('a[href^="https"]');
     for (let elem of ext_links)
       elem.onclick = x => new_tab(elem.href);

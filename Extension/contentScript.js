@@ -1,15 +1,9 @@
 //"use strict";
-var ext_api = chrome || browser;
-var ext_chromium = window.navigator.userAgent.toLowerCase().includes('chrome');
-if (ext_api.runtime && ext_api.storage) {
-  var manifestData = ext_api.runtime.getManifest();
-  ext_chromium = !!manifestData.key;
-}
+var ext_api = globalThis.browser || globalThis.chrome || {};
 var mobile = window.navigator.userAgent.toLowerCase().includes('mobile');
 var domain;
 var func_post;
 var fetch_headers;
-var bg2csData_fetch;
 var data_ext_fetch = [];
 var data_ext_fetch_id = 0;
 var csDone;
@@ -322,10 +316,6 @@ if (bg2csData.optin_setcookie) {
   false;
 }
 
-if (bg2csData.optin_fetch) {
-  bg2csData_fetch = bg2csData.optin_fetch;
-}
-
 // custom/updated sites: try to unhide text on amp-page
 if (bg2csData.amp_unhide) {
   window.setTimeout(function () {
@@ -430,7 +420,7 @@ if (ext_api.runtime && ext_api.storage) {
       if (!(msg_once && (url_old === window.location.href))) {
         msg_once = true;
         url_old = window.location.href;
-        if (Object.keys(bg2csData).filter(x => ![('cs_block', 'cs_clear_lclstrg', 'optin_fetch', 'optin_setcookie')].includes(x)).length)
+        if (Object.keys(bg2csData).filter(x => ![('cs_block', 'cs_clear_lclstrg', 'optin_setcookie')].includes(x)).length)
           run_custom(bg2csData, dompurify_loaded);
       }
       run_cs_default(bg2csData);
@@ -648,13 +638,6 @@ function replaceDomElementExt(url, proxy, base64, selector, text_fail = '', sele
   if (!article) {
     if (archive_match && document.body)
       document.body.firstChild.before(archiveLink(window.location.href));
-    return;
-  } else if (proxy && !ext_chromium && !bg2csData_fetch) { //fetch consent (Firefox only)
-    window.setTimeout(function () {
-      header_nofix(article, '', 'BPC > opt-in for consent to fetch site content (by external url-request).\r\nSee options > opt-in (new Mozilla Firefox \'data transmission\' consent requirement).');
-      if (archive_match)
-        article.before(archiveLink(window.location.href));
-    }, 1000);
     return;
   }
   if (proxy) {

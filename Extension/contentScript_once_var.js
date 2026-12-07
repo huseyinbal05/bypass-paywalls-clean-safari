@@ -1,5 +1,6 @@
 //'use strict';
-var ext_api = (typeof browser === 'object') ? browser : chrome;
+(() => {
+var ext_api = globalThis.browser || globalThis.chrome || {};
 
 var hostname = window.location.hostname;
 var za_arena_domains = ['businessday.co.za', 'timeslive.co.za'];
@@ -75,13 +76,13 @@ function waitDOMElement(selector, tagName = '', callback, multiple = false) {
 }
 
 function insert_script(func, insertAfterDom) {
-  let bpc_script = document.querySelector('script#bpc_script');
-  if (!bpc_script) {
-    let script = document.createElement('script');
-    script.setAttribute('id', 'bpc_script');
-    script.appendChild(document.createTextNode('(' + func + ')();'));
-    let insertAfter = insertAfterDom ? insertAfterDom : (document.body || document.head || document.documentElement);
-    if (insertAfter)
-      insertAfter.appendChild(script);
-  }
+  const run = () => {
+    try {
+      func();
+    } catch {}
+  };
+  run();
+  if (document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', run, {once: true});
 }
+})();
