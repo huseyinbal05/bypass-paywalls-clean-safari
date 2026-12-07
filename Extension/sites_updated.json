@@ -1,0 +1,129 @@
+{
+  "Arena Holdings (ZA)": {
+    "domain": "###_za_arena",
+    "group": [
+      "businessday.co.za",
+      "timeslive.co.za"
+    ],
+    "allow_cookies": 1,
+    "block_js_inline": "\\.{domain}\\/",
+    "block_regex": "\\.arc-cdn\\.net\\/arc\\/subs\\/p\\.min\\.js",
+    "upd_version": "4.5.0.8"
+  },
+  "Australia News Corp (removed)": {
+    "domain": "###_au_news_corp",
+    "group": [],
+    "allow_cookies": 1,
+    "nofix": 1,
+    "upd_version": "4.4.9.6"
+  },
+  "Business Insider Deutschland": {
+    "domain": "businessinsider.de",
+    "allow_cookies": 1,
+    "block_js_inline": "\\.businessinsider\\.de",
+    "upd_version": "4.5.0.6"
+  },
+  "Foreign Policy": {
+    "domain": "foreignpolicy.com",
+    "allow_cookies": 1,
+    "block_regex": "(\\.foreignpolicy\\.com\\/xbuilder\\/experience\\/execute|\\.cxense\\.com\\/)",
+    "cs_dompurify": 1,
+    "upd_version": "4.5.0.8"
+  },
+  "Il Sole 24 Ore": {
+    "domain": "ilsole24ore.com",
+    "allow_cookies": 1,
+    "block_regex": "\\.qiota\\.com",
+    "upd_version": "4.5.0.8"
+  },
+  "iNews": {
+    "domain": "inews.co.uk",
+    "allow_cookies": 1,
+    "block_js_inline": "liveapp\\.inews\\.co\\.uk\\/.+\\/content\\.html",
+    "block_regex": "\\.inews\\.co\\.uk\\/api\\/tinypass\\.min\\.js",
+    "upd_version": "4.5.0.8"
+  },
+  "Mediahuis België": {
+    "domain": "###_be_mediahuis",
+    "group": [
+      "gva.be",
+      "hbvl.be",
+      "nieuwsblad.be",
+      "standaard.be"
+    ],
+    "remove_cookies_select_drop": ["mh_pw_se"],
+    "cs_dompurify": 1,
+    "cs_param": {"paywall_sel": "head > meta[name$='article_ispaidcontent'][content='true'], div[class^='article-body_']:empty ~ div[data-testid='paywall-position-inline-paywall']"},
+    "upd_version": "4.5.0.5"
+  },
+  "Medium": {
+    "domain": "###_medium",
+    "group": [
+      "medium.com",
+      "betterprogramming.pub"
+    ],
+    "allow_cookies": 1,
+    "upd_version": "4.5.0.4"
+  },
+  "Postmedia Network": {
+    "domain": "###_ca_postmedia",
+    "group": [
+      "calgaryherald.com",
+      "edmontonjournal.com",
+      "financialpost.com",
+      "halifaxherald.com",
+      "montrealgazette.com",
+      "nationalpost.com",
+      "ottawacitizen.com",
+      "theprovince.com",
+      "torontosun.com",
+      "vancouversun.com"
+    ],
+    "allow_cookies": 1,
+    "block_regex": "\\.q0losid\\.com\\/prod\\/pni\\/loader\\.min\\.js",
+    "ld_json_url": "div.pmd-paywall-trimmed-marker|p.wp-block-paragraph",
+    "cs_code": [{"hide_elem": "div#page~div"}],
+    "upd_version": "4.5.0.9"
+  },
+  "The Economist (removed)": {
+    "domain": "economist.com",
+    "allow_cookies": 1,
+    "block_regex": "(\\/zephr\\/feature|\\.economist\\.com\\/(latest\\/wall-ui|script)\\.js)",
+    "nofix": 1,
+    "cs_block": 1,
+    "cs_code": [{"cond": "html,body", "set_attrib":"style|overflow: visible !important"}],
+    "upd_version": "4.4.8.7"
+  },
+  "The Post and Courier": {
+    "domain": "postandcourier.com",
+    "allow_cookies": 1,
+    "block_regex": "\\.flip-pay\\.com",
+    "upd_version": "4.5.0.6"
+  },
+  "Towards Data Science": {
+    "domain": "towardsdatascience.com",
+    "allow_cookies": 1,
+    "block_regex": "\\/towardsdatascience\\.com\\/assets\\/entry\\.client-.+\\.js",
+    "upd_version": "4.5.0.4"
+  },
+  "Tribune Publishing Company": {
+    "domain": "###_usa_tribune",
+    "group": [
+      "baltimoresun.com",
+      "capitalgazette.com",
+      "chicagotribune.com",
+      "courant.com",
+      "dailypress.com",
+      "mcall.com",
+      "nydailynews.com",
+      "orlandosentinel.com",
+      "pilotonline.com",
+      "sun-sentinel.com"
+    ],
+    "allow_cookies": 1,
+    "block_regex": "(\\.{domain}\\/(script|.+\\/loader-wp\\/static\\/loader\\.min)\\.js|\\.sophi\\.io\\/)",
+    "ld_json_url": "div.sspw-wrapper,div[data-type='paywall']|div.body-copy|1",
+    "cs_code": [{"cond": "html.modal-open", "rm_class": "modal-open"}, {"cond": "div#page[inert]", "rm_attrib": "inert"}, {"hide_elem": "div.connext-modal-backdrop"}],
+    "upd_version": "4.5.0.8"
+  }
+}
