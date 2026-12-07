@@ -1,0 +1,498 @@
+import Cocoa
+import SafariServices
+import Security
+import WebKit
+
+private let extensionBundleIdentifier = "org.bpc.safari.Bypass-Paywalls-Clean-for-Safari.Extension"
+private let installedAppPath = "/Applications/Bypass Paywalls Clean for Safari.app"
+private let releasesURL = URL(string: "https://github.com/huseyinbal05/bypass-paywalls-clean-safari/releases")!
+
+final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler {
+    @IBOutlet var webView: WKWebView!
+
+    private enum UpdateMode {
+        case adhocBeta
+        case wrongLocation
+        case ready
+    }
+
+    private var updateMode: UpdateMode = .ready
+    private var isBusy = false
+    private var updateAvailable = false
+    private var appUpdateAvailable = false
+    private var availableRemoteVersion: String?
+    private var hasAutoChecked = false
+    private var autoApplyPending = false
+    private var runningProcess: Process?
+    private var checkObserver: NSObjectProtocol?
+    private var runUpdateObserver: NSObjectProtocol?
+
+    private var installedVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    }
+
+    private var installedBuild: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+
+        updateMode = detectUpdateMode()
+
+        webView.navigationDelegate = self
+        webView.configuration.userContentController.add(self, name: "controller")
+
+        if let htmlURL = Bundle.main.url(forResource: "Main", withExtension: "html"),
+           let resourceURL = Bundle.main.resourceURL {
+            webView.loadFileURL(htmlURL, allowingReadAccessTo: resourceURL)
+        }
+
+        checkObserver = NotificationCenter.default.addObserver(
+            forName: .bpcCheckForUpdates,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleUpdateAction()
+        }
+
+        runUpdateObserver = NotificationCenter.default.addObserver(
+            forName: .bpcRunUpdate,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleDeepLinkUpdate()
+        }
+    }
+
+    deinit {
+        if let checkObserver {
+            NotificationCenter.default.removeObserver(checkObserver)
+        }
+        if let runUpdateObserver {
+            NotificationCenter.default.removeObserver(runUpdateObserver)
+        }
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "controller")
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        sendInitialUpdateState()
+
+        SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: extensionBundleIdentifier) { state, error in
+            guard let state, error == nil else {
+                return
+            }
+
+            DispatchQueue.main.async {
+                if #available(macOS 13, *) {
+                    webView.evaluateJavaScript("show(\(state.isEnabled), true)")
+                } else {
+                    webView.evaluateJavaScript("show(\(state.isEnabled), false)")
+                }
+            }
+        }
+
+        if AppDelegate.pendingAutoUpdate {
+            hasAutoChecked = true
+            handleDeepLinkUpdate()
+        } else if updateMode == .ready && !hasAutoChecked {
+            hasAutoChecked = true
+            runUpdater(mode: "--check")
+        }
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let action = message.body as? String else { return }
+
+        switch action {
+        case "open-preferences":
+            guard !isBusy else { return }
+            SFSafariApplication.showPreferencesForExtension(withIdentifier: extensionBundleIdentifier) { _ in
+                DispatchQueue.main.async {
+                    NSApplication.shared.terminate(nil)
+                }
+            }
+        case "update-action":
+            handleUpdateAction()
+        default:
+            break
+        }
+    }
+
+    private func detectUpdateMode() -> UpdateMode {
+        if isAdhocSigned() {
+            return .adhocBeta
+        }
+        let currentPath = Bundle.main.bundleURL.standardizedFileURL.resolvingSymlinksInPath().path
+        if currentPath != installedAppPath {
+            return .wrongLocation
+        }
+        return .ready
+    }
+
+    private func isAdhocSigned() -> Bool {
+        var staticCode: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &staticCode) == errSecSuccess,
+              let staticCode else {
+            return false
+        }
+        var infoCF: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, [], &infoCF) == errSecSuccess,
+              let info = infoCF as? [String: Any],
+              let flags = info[kSecCodeInfoFlags as String] as? UInt32 else {
+            return false
+        }
+        return (flags & SecCodeSignatureFlags.adhoc.rawValue) != 0
+    }
+
+    private func sendInitialUpdateState() {
+        let versionText = "Version \(installedVersion) (Build \(installedBuild))"
+        switch updateMode {
+        case .adhocBeta:
+            pushUIState([
+                "version": versionText,
+                "buttonTitle": "Open GitHub Releases…",
+                "buttonEnabled": true,
+                "status": "Downloaded beta builds update from GitHub Releases.",
+                "statusKind": "muted"
+            ])
+        case .wrongLocation:
+            pushUIState([
+                "version": versionText,
+                "buttonTitle": "Check for Updates…",
+                "buttonEnabled": false,
+                "status": "Move the app to Applications to update from inside the app.",
+                "statusKind": "muted"
+            ])
+        case .ready:
+            pushUIState([
+                "version": versionText,
+                "buttonTitle": "Check for Updates…",
+                "buttonEnabled": true,
+                "status": "",
+                "statusKind": "muted"
+            ])
+        }
+    }
+
+    private func handleUpdateAction() {
+        guard !isBusy else { return }
+
+        switch updateMode {
+        case .adhocBeta:
+            NSWorkspace.shared.open(releasesURL)
+            return
+        case .wrongLocation:
+            pushUIState([
+                "status": "Open Bypass Paywalls Clean for Safari from Applications to update it.",
+                "statusKind": "error"
+            ])
+            return
+        case .ready:
+            break
+        }
+
+        if updateAvailable {
+            runUpdater(mode: "--apply")
+        } else {
+            runUpdater(mode: "--check")
+        }
+    }
+
+    private func handleDeepLinkUpdate() {
+        AppDelegate.pendingAutoUpdate = false
+        guard !isBusy else { return }
+
+        switch updateMode {
+        case .adhocBeta:
+            NSWorkspace.shared.open(releasesURL)
+            return
+        case .wrongLocation:
+            pushUIState([
+                "status": "Open Bypass Paywalls Clean for Safari from Applications to update it.",
+                "statusKind": "error"
+            ])
+            return
+        case .ready:
+            break
+        }
+
+        if updateAvailable {
+            runUpdater(mode: "--apply")
+        } else {
+            autoApplyPending = true
+            runUpdater(mode: "--check")
+        }
+    }
+
+    private func verifiedUpdaterScript() -> URL? {
+        guard let scriptURL = Bundle.main.resourceURL?
+            .appendingPathComponent("SourceUpdater/script/update_from_source.sh"),
+            FileManager.default.isExecutableFile(atPath: scriptURL.path) else {
+            pushUIState([
+                "status": "The updater script is missing. Reinstall the app from your source checkout.",
+                "statusKind": "error"
+            ])
+            return nil
+        }
+
+        var signedBundle: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &signedBundle) == errSecSuccess,
+              let signedBundle,
+              SecStaticCodeCheckValidity(signedBundle, SecCSFlags(rawValue: kSecCSStrictValidate), nil) == errSecSuccess else {
+            pushUIState([
+                "status": "The app’s signature could not be verified. Reinstall from your source checkout.",
+                "statusKind": "error"
+            ])
+            return nil
+        }
+
+        return scriptURL
+    }
+
+    private func runUpdater(mode: String) {
+        guard let scriptURL = verifiedUpdaterScript() else { return }
+
+        isBusy = true
+        let isApplying = (mode == "--apply")
+        if !isApplying {
+            appUpdateAvailable = false
+        }
+        pushUIState([
+            "buttonTitle": isApplying ? "Updating…" : "Checking…",
+            "buttonEnabled": false,
+            "preferencesEnabled": !isApplying,
+            "status": isApplying ? "Starting update…" : "Checking GitHub for updates…",
+            "statusKind": "muted"
+        ])
+
+        var arguments = [scriptURL.path, mode]
+        if isApplying {
+            arguments.append("--wait-pid")
+            arguments.append(String(ProcessInfo.processInfo.processIdentifier))
+        }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = arguments
+
+        var env = ProcessInfo.processInfo.environment
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        process.environment = env
+
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+
+        var stdoutBuffer = Data()
+        var stderrBuffer = Data()
+        let stateLock = NSLock()
+        var readyToSwap = false
+        var detectedAppUpdate = false
+        var checkResult: (available: Bool, installed: String, remote: String)?
+
+        func processStdoutLine(_ line: String) {
+            if line.hasPrefix("STATUS:") {
+                let message = String(line.dropFirst("STATUS:".count))
+                DispatchQueue.main.async { [weak self] in
+                    self?.pushUIState([
+                        "status": message,
+                        "statusKind": "muted"
+                    ])
+                }
+            } else if line.hasPrefix("UP_TO_DATE:") {
+                let parts = line.split(separator: ":", omittingEmptySubsequences: false)
+                let version = parts.count > 1 ? String(parts[1]) : self.installedVersion
+                stateLock.lock()
+                checkResult = (false, version, version)
+                stateLock.unlock()
+            } else if line.hasPrefix("UPDATE_AVAILABLE:") {
+                let parts = line.split(separator: ":", omittingEmptySubsequences: false)
+                let installed = parts.count > 1 ? String(parts[1]) : self.installedVersion
+                let remote = parts.count > 2 ? String(parts[2]) : self.installedVersion
+                stateLock.lock()
+                checkResult = (true, installed, remote)
+                stateLock.unlock()
+            } else if line == "APP_UPDATE_AVAILABLE" {
+                stateLock.lock()
+                detectedAppUpdate = true
+                stateLock.unlock()
+            } else if line == "READY_TO_SWAP" {
+                stateLock.lock()
+                readyToSwap = true
+                stateLock.unlock()
+            }
+        }
+
+        stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            guard !chunk.isEmpty else { return }
+            stateLock.lock()
+            stdoutBuffer.append(chunk)
+            var lines: [String] = []
+            while let nlIndex = stdoutBuffer.firstIndex(of: 0x0A) {
+                let lineData = stdoutBuffer.subdata(in: stdoutBuffer.startIndex..<nlIndex)
+                stdoutBuffer.removeSubrange(stdoutBuffer.startIndex...nlIndex)
+                if let line = String(data: lineData, encoding: .utf8) {
+                    lines.append(line.trimmingCharacters(in: .whitespacesAndNewlines))
+                }
+            }
+            stateLock.unlock()
+            for line in lines where !line.isEmpty {
+                processStdoutLine(line)
+            }
+        }
+
+        stderrPipe.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            guard !chunk.isEmpty else { return }
+            stateLock.lock()
+            stderrBuffer.append(chunk)
+            stateLock.unlock()
+        }
+
+        process.terminationHandler = { [weak self] proc in
+            stdoutPipe.fileHandleForReading.readabilityHandler = nil
+            stderrPipe.fileHandleForReading.readabilityHandler = nil
+
+            let remainingOut = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+            let remainingErr = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+
+            stateLock.lock()
+            stdoutBuffer.append(remainingOut)
+            stderrBuffer.append(remainingErr)
+            let trailingOut = String(data: stdoutBuffer, encoding: .utf8) ?? ""
+            let stderrText = String(data: stderrBuffer, encoding: .utf8) ?? ""
+            stateLock.unlock()
+
+            for rawLine in trailingOut.split(separator: "\n") {
+                let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !line.isEmpty {
+                    processStdoutLine(line)
+                }
+            }
+
+            stateLock.lock()
+            let finalReady = readyToSwap
+            let finalAppUpdate = detectedAppUpdate
+            let finalCheck = checkResult
+            stateLock.unlock()
+
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.runningProcess = nil
+                self.isBusy = false
+
+                if proc.terminationStatus == 0 {
+                    if isApplying && finalReady {
+                        self.pushUIState([
+                            "status": "Installing update and relaunching…",
+                            "statusKind": "success"
+                        ])
+                        NSApp.terminate(nil)
+                        return
+                    }
+
+                    if let finalCheck {
+                        let shouldAutoApply = self.autoApplyPending
+                        self.autoApplyPending = false
+                        self.appUpdateAvailable = finalAppUpdate
+                        let appNote = finalAppUpdate
+                            ? " Companion app changes are also available — run ./script/build_and_run.sh --install when convenient."
+                            : ""
+                        if finalCheck.available {
+                            self.updateAvailable = true
+                            self.availableRemoteVersion = finalCheck.remote
+                            let message: String
+                            let buttonTitle: String
+                            if finalCheck.remote != finalCheck.installed {
+                                message = "Update available: \(finalCheck.remote) (installed: \(finalCheck.installed))." + appNote
+                                buttonTitle = "Update to \(finalCheck.remote) & Relaunch"
+                            } else {
+                                message = "Newer extension files are available on GitHub (version \(finalCheck.remote))." + appNote
+                                buttonTitle = "Update & Relaunch"
+                            }
+                            self.pushUIState([
+                                "buttonTitle": buttonTitle,
+                                "buttonEnabled": true,
+                                "preferencesEnabled": true,
+                                "status": message,
+                                "statusKind": "accent"
+                            ])
+                            if shouldAutoApply {
+                                self.runUpdater(mode: "--apply")
+                            }
+                        } else {
+                            self.updateAvailable = false
+                            self.availableRemoteVersion = nil
+                            self.pushUIState([
+                                "buttonTitle": "Check for Updates…",
+                                "buttonEnabled": true,
+                                "preferencesEnabled": true,
+                                "status": "You’re up to date (version \(finalCheck.installed))." + appNote,
+                                "statusKind": "success"
+                            ])
+                        }
+                        return
+                    }
+                }
+
+                self.autoApplyPending = false
+
+                let errorMessage = Self.extractUserError(from: stderrText)
+                    ?? (isApplying ? "Could not complete the update." : "Could not check for updates.")
+                let retryTitle: String
+                if self.updateAvailable, let remote = self.availableRemoteVersion, remote != self.installedVersion {
+                    retryTitle = "Update to \(remote) & Relaunch"
+                } else if self.updateAvailable {
+                    retryTitle = "Update & Relaunch"
+                } else {
+                    retryTitle = "Check for Updates…"
+                }
+                self.pushUIState([
+                    "buttonTitle": retryTitle,
+                    "buttonEnabled": true,
+                    "preferencesEnabled": true,
+                    "status": errorMessage,
+                    "statusKind": "error"
+                ])
+            }
+        }
+
+        do {
+            try process.run()
+            runningProcess = process
+        } catch {
+            isBusy = false
+            pushUIState([
+                "buttonTitle": updateAvailable ? "Update & Relaunch" : "Check for Updates…",
+                "buttonEnabled": true,
+                "preferencesEnabled": true,
+                "status": "Could not start the updater: \(error.localizedDescription)",
+                "statusKind": "error"
+            ])
+        }
+    }
+
+    private static func extractUserError(from stderr: String) -> String? {
+        let lines = stderr
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return nil }
+        if let explicit = lines.last(where: { $0.hasPrefix("ERROR:") }) {
+            return String(explicit.dropFirst("ERROR:".count)).trimmingCharacters(in: .whitespaces)
+        }
+        return lines.last
+    }
+
+    private func pushUIState(_ payload: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else {
+            return
+        }
+        webView.evaluateJavaScript("window.bpcUpdateUI && window.bpcUpdateUI(\(json))")
+    }
+}
