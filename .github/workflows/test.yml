@@ -1,0 +1,40 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check JavaScript syntax
+        run: |
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+          done < <(find Extension -type f -name '*.js' -print0)
+
+      - name: Run Safari unit tests
+        run: |
+          node --test test/*.test.cjs
+          python3 -m unittest discover -s test -p 'test_sync_upstream.py'
+
+      - name: Check shell and Python scripts
+        run: |
+          bash -n script/build_and_run.sh script/update_from_source.sh script/build_ios_project.sh "Update Safari Extension.command"
+          python3 -m py_compile script/sync_upstream.py script/update_metadata.py
+          python3 script/update_metadata.py --check

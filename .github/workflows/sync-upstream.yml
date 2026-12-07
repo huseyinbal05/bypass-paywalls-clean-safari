@@ -1,0 +1,133 @@
+name: Sync Upstream Chrome Release
+
+on:
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      applied: ${{ steps.sync.outputs.applied }}
+      to_version: ${{ steps.sync.outputs.to_version }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify saved upstream baseline
+        run: python3 -m unittest discover -s test -p 'test_sync_upstream.py'
+
+      - name: Fetch and sync upstream release
+        id: sync
+        run: |
+          curl -fsSL -o /tmp/upstream-new.zip \
+            "https://gitflic.ru/project/magnolia1234/bpc_uploads/blob/raw?file=bypass-paywalls-chrome-clean-master.zip"
+          set +e
+          python3 script/sync_upstream.py /tmp/upstream-new.zip --merge --base script/upstream-baseline.zip --apply --summary-json /tmp/sync-summary.json
+          status=$?
+          set -e
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          if [[ ! -f /tmp/sync-summary.json ]]; then
+            echo "Sync failed before producing a summary." >&2
+            exit "${status:-1}"
+          fi
+          python3 - << 'PY' >> "$GITHUB_OUTPUT"
+          import json
+          data = json.load(open('/tmp/sync-summary.json'))
+          print(f"changed={'true' if data['changed'] else 'false'}")
+          print(f"applied={'true' if data['applied'] else 'false'}")
+          print(f"from_version={data['from_version']}")
+          print(f"to_version={data['to_version']}")
+          print(f"review_count={len(data['review'])}")
+          PY
+          if [[ "$status" -ne 0 ]] && python3 -c 'import json; raise SystemExit(bool(json.load(open("/tmp/sync-summary.json"))["review"]))'; then
+            echo "Sync failed without any files requiring review." >&2
+            exit "$status"
+          fi
+          if grep -q '"applied": true' /tmp/sync-summary.json; then
+            cp /tmp/upstream-new.zip script/upstream-baseline.zip
+            python3 script/update_metadata.py
+          fi
+
+      - name: Commit and push clean sync to main
+        if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.applied == 'true'
+        env:
+          TO_VERSION: ${{ steps.sync.outputs.to_version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Extension script/upstream-baseline.json script/upstream-baseline.zip update-metadata.json
+          git commit -m "Sync upstream ${TO_VERSION}"
+          git push origin HEAD:main
+
+      - name: Open draft PR when manual review is required
+        if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.applied != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TO_VERSION: ${{ steps.sync.outputs.to_version }}
+        run: |
+          branch="sync/upstream-${TO_VERSION}"
+          git checkout -B "$branch"
+          python3 script/sync_upstream.py /tmp/upstream-new.zip --merge --base script/upstream-baseline.zip --write-conflicts --summary-json /tmp/sync-conflicts.json
+          cp /tmp/upstream-new.zip script/upstream-baseline.zip
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Extension script/upstream-baseline.json script/upstream-baseline.zip
+          git commit -m "Sync upstream ${TO_VERSION} (needs conflict resolution)"
+          git push --force-with-lease origin "$branch"
+
+          title="Sync upstream ${TO_VERSION} (manual review)"
+          body="$(python3 - << 'PY'
+          import json
+          data = json.load(open('/tmp/sync-conflicts.json'))
+          lines = [
+              f"Upstream Chrome release `{data['to_version']}` (from `{data['from_version']}`) was partially merged and needs manual conflict resolution.",
+              "",
+              "### Files requiring manual review",
+          ]
+          for path, reason in data['review'].items():
+              marker_note = " (conflict markers written)" if path in data.get('conflicts_written', []) else ""
+              lines.append(f"- `Extension/{path}` — {reason}{marker_note}")
+          lines.extend([
+              "",
+              "### Next steps",
+              "1. Resolve the conflict markers (or remaining review files) in `Extension/`.",
+              "2. Run `python3 script/update_metadata.py` to refresh `update-metadata.json`.",
+              "3. Verify `node --test test/*.test.cjs` passes and mark this PR ready for review.",
+          ])
+          print("\n".join(lines))
+          PY
+          )"
+          existing_pr="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          if [[ -n "$existing_pr" ]]; then
+            gh pr edit "$existing_pr" --title "$title" --body "$body"
+          else
+            gh pr create --draft --base main --head "$branch" --title "$title" --body "$body"
+          fi
+
+  release-beta:
+    needs: sync
+    if: needs.sync.outputs.applied == 'true'
+    uses: ./.github/workflows/release-beta.yml
+    secrets: inherit
