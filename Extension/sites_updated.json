@@ -1,4 +1,11 @@
 {
+  "Alternatives Economiques": {
+    "domain": "alternatives-economiques.fr",
+    "allow_cookies": 1,
+    "block_regex": "\\.poool\\.fr",
+    "cs_code": [{"cond": "div.paywall-fallback", "rm_attrib": "class"}, {"hide_elem": "div#paywall-fallback-message"}],
+    "upd_version": "4.5.1.1"
+  },
   "Arena Holdings (ZA)": {
     "domain": "###_za_arena",
     "group": [

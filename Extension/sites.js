@@ -92,6 +92,7 @@ var defaultSites = {
   },
   "Alternatives Economiques": {
     domain: "alternatives-economiques.fr",
+    allow_cookies: 1,
     block_regex: /\.poool\.fr\//
   },
   "Ámbito": {
@@ -1533,11 +1534,6 @@ var defaultSites = {
     allow_cookies: 1,
     block_regex: /\.ampproject\.org\/v0\/amp-access-.+\.js/
   },
-  "Historia.fr": {
-    domain: "historia.fr",
-    allow_cookies: 1,
-    cs_dompurify: 1
-  },
   "History Today (app only)": {
     domain: "historytoday.com",
     allow_cookies: 1,
@@ -1812,11 +1808,6 @@ var defaultSites = {
     allow_cookies: 1,
     useragent: "googlebot"
   },
-  "Le Canard enchaîné.fr": {
-    domain: "lecanardenchaine.fr",
-    useragent: "googlebot",
-    headers_filter: /\/www\.lecanardenchaine\.fr\//,
-  },
   "Le Courrier des Stratèges": {
     domain: "lecourrierdesstrateges.fr",
     allow_cookies: 1,
@@ -1898,11 +1889,6 @@ var defaultSites = {
     ],
     allow_cookies: 1,
     block_regex: /\.com\/.+\/tncms\/api\/access\..+\.js/,
-    cs_dompurify: 1
-  },
-  "Les Échos": {
-    domain: "lesechos.fr",
-    allow_cookies: 1,
     cs_dompurify: 1
   },
   "Les Inrockuptibles": {
@@ -3780,7 +3766,7 @@ var nofix_sites_obj = {
   'dk': ['borsen.dk', 'finans.dk', 'information.dk', 'jyllands-posten.dk', 'kommunen.dk', 'politiken.dk'],
   'ee': ['delfi.ee', 'postimees.ee'],
   'es': ['elordenmundial.com', 'heraldo.es', 'lavozdegalicia.es'],
-  'fr': ['agefi.fr', 'arretsurimages.net', 'cfnews.net', 'cieletespace.fr', 'hbrfrance.fr', 'histoire-et-civilisations.com', 'humanite.fr', 'lanouvellerepublique.fr', 'laprovence.com', 'latribune.fr', 'lavie.fr', 'lefilmfrancais.com', 'lenouveleconomiste.fr', 'lesjours.fr', 'lexpress.fr', 'linforme.com', 'marianne.net', 'maville.com', 'mediapart.fr', 'next.ink', 'nouvelobs.com', 'politis.fr', 'quechoisir.org', 'scienceshumaines.com', 'table.media'],
+  'fr': ['agefi.fr', 'arretsurimages.net', 'cfnews.net', 'cieletespace.fr', 'hbrfrance.fr', 'histoire-et-civilisations.com', 'historia.fr', 'humanite.fr', 'lanouvellerepublique.fr', 'laprovence.com', 'latribune.fr', 'lavie.fr', 'lecanardenchaine.fr', 'lefilmfrancais.com', 'lenouveleconomiste.fr', 'lesechos.fr', 'lesjours.fr', 'lexpress.fr', 'linforme.com', 'marianne.net', 'maville.com', 'mediapart.fr', 'next.ink', 'nouvelobs.com', 'politis.fr', 'quechoisir.org', 'scienceshumaines.com', 'table.media'],
   'hr': ['jutarnji.hr', 'poslovni.hr', 'slobodnadalmacija.hr'],
   'hu': ['24.hu', '444.hu', 'hvg.hu'],
   'in': ['autocarpro.in', 'deccanherald.com', 'epw.in', 'hindutamil.in', 'indiasworld.in', 'moneycontrol.com', 'themorningcontext.com', 'the-ken.com'],

@@ -3,6 +3,10 @@ Changelog Bypass Paywalls Clean - Chrome
 Updates (install zip/crx-file): https://gitflic.ru/project/magnolia1234/bpc_uploads (or check X/Nitter)
 
 Post-release
+Remove Historia.fr
+Remove LeCanardEnchaine.fr
+Remove LesEchos.fr
+Fix AlternativesEconomiques.fr (css)
 
 * v4.5.1.0 (2026-12-06)
 Add Australia News Corp

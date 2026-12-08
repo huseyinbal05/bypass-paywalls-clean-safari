@@ -351,7 +351,6 @@
     "*://*.heise.de/*",
     "*://*.heraldsun.com.au/*",
     "*://*.hindustantimes.com/*",
-    "*://*.historia.fr/*",
     "*://*.historyextra.com/*",
     "*://*.historytoday.com/*",
     "*://*.hln.be/*",
@@ -458,7 +457,6 @@
     "*://*.lavozdigital.es/*",
     "*://*.law.com/*",
     "*://*.le1hebdo.fr/*",
-    "*://*.lecanardenchaine.fr/*",
     "*://*.lecho.be/*",
     "*://*.lecourrierdesstrateges.fr/*",
     "*://*.ledauphine.com/*",
@@ -481,7 +479,6 @@
     "*://*.lequotidiendupharmacien.fr/*",
     "*://*.lerevenu.com/*",
     "*://*.lescienze.it/*",
-    "*://*.lesechos.fr/*",
     "*://*.lesinrocks.com/*",
     "*://*.lesoir.be/*",
     "*://*.lesoleil.com/*",
@@ -973,5 +970,5 @@
     "*://codebeautify.org/*",
     "*://gitflic.ru/*"
   ],
-  "version": "4.5.1.0"
+  "version": "4.5.1.1"
 }
