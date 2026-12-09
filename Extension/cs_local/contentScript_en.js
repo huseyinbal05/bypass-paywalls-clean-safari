@@ -2283,8 +2283,8 @@ else if (matchDomain(ca_gcm_domains)) {
 }
 
 else if (matchDomain(ca_postmedia_domains) || document.querySelector('footer li > a[href*=".postmedia.com/"]')) {
-  getJsonUrl('div.pmd-paywall-trimmed-marker', '', 'p.wp-block-paragraph');
-  let ads = 'div.ad__section-border, div[id^="tbl_"], div.js-widget-content, section.ad, pm-timed-sticky, div[class^="harz"]:has(div[data-slot-id^="ad-"]), div#page ~ div';
+  getJsonUrl('div.pmd-paywall-trimmed-marker', '', 'div.article-content__content-group');
+  let ads = 'div.pm-ad, div.vf3-conversations-list__promo, div#page ~ div';
   hideDOMStyle(ads);
 }
 
@@ -2426,11 +2426,6 @@ else if (matchDomain(['cyclingnews.com', 'livescience.com', 'theweek.com', 'toms
 
 else if (matchDomain('dagsavisen.no')) {
   let ads = 'div.arcad-block-container';
-  hideDOMStyle(ads);
-}
-
-else if (matchDomain('dailyherald.com')) {
-  let ads = 'div.dhTopAd, div[data-widget-host="revcontent"]';
   hideDOMStyle(ads);
 }
 
@@ -5313,8 +5308,8 @@ else if (matchDomain(usa_penske_media_domains)) {
   hideDOMStyle(ads);
 }
 
-else if (matchDomain(usa_tribune_domains)) {
-  let paywall_sel = cs_param.paywall_sel || 'div.sspw-wrapper, div[data-type="paywall"]';
+else if (matchDomain(usa_tribune_domains) || matchDomain('dailyherald.com')) {
+  let paywall_sel = cs_param.paywall_sel || 'div.sspw-wrapper, div[data-type$="wall"]';
   getJsonUrl(paywall_sel, '', 'div.body-copy', {art_class: 'body-copy'});
   let inert = document.querySelector('div#page[inert]');
   if (inert)

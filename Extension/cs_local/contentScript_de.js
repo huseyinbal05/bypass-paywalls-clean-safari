@@ -151,40 +151,6 @@ else if (matchDomain(['berliner-zeitung.de', 'ostdeutscheallgemeine.com'])) {
   hideDOMStyle(ads);
 }
 
-else if (matchDomain('bild.de')) {
-  func_post = function () {
-    if (mobile) {
-      let lazy_images = document.querySelectorAll('figure img[loading="lazy"][style]');
-      for (let elem of lazy_images) {
-        elem.style = 'width: 95%; margin: 10px;';
-        elem.parentNode.removeAttribute('style');
-      }
-      let header = document.querySelector('article > h2 > span:last-child');
-      if (header)
-        header.style = 'margin: 10px;';
-      let content = document.querySelector('article time ~ div');
-      if (content)
-        content.style = 'margin: 10px;';
-    }
-    let div_empty = document.querySelectorAll('div[style]');
-    for (let elem of div_empty)
-      if (!elem.innerText.length)
-        removeDOMElement(elem);
-    let article = document.querySelector('main > article');
-    if (article) {
-      removeDOMElement(article.querySelector('aside'));
-      if (article.innerText.length < 1500)
-        header_nofix('h2', '', 'BPC > no archive-fix');
-    }
-    let ads = 'article aside > span';
-    hideDOMStyle(ads, 2);
-  }
-  let url = window.location.href;
-  getArchive(url, 'div.offer-module', '', 'article');
-  let ads = 'div.addelivered';
-  hideDOMStyle(ads);
-}
-
 else if (matchDomain('blick.ch')) {
   let ads = 'aside[class*="slot-code"], aside[class*="_teaser_"][class*="slot-code"]';
   hideDOMStyle(ads);

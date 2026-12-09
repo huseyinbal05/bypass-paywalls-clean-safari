@@ -100,7 +100,6 @@
     "*://*.bhaskar.com/*",
     "*://*.bicycling.com/*",
     "*://*.bienpublic.com/*",
-    "*://*.bild.de/*",
     "*://*.billboard.com/*",
     "*://*.bizjournals.com/*",
     "*://*.blick.ch/*",
@@ -970,5 +969,5 @@
     "*://codebeautify.org/*",
     "*://gitflic.ru/*"
   ],
-  "version": "4.5.1.1"
+  "version": "4.5.1.2"
 }

@@ -1,6 +1,6 @@
 {
   "###_remove_sites": {
-    "cs_code": "businessinsider.de, postandcourier.com, thedailymash.co.uk, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.8.2",
+    "cs_code": "businessinsider.de, postandcourier.com, thedailymash.co.uk, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.8.3",
     "domain": "###"
   },
   "21news.be": {
@@ -709,10 +709,10 @@
   },
   "Group_nz_stuff": {
     "allow_cookies": 1,
-    "block_regex": "\\.piano.io\\/xbuilder\\/experience\\/execute",
-    "cs_code": "[{\"cond\": \"div[data-testid='article-banner-ad'],div[data-testid='ad-slot-container'],div.header-container\", \"rm_elem\":1}]",
+    "block_regex": "\\.piano\\.io\\/xbuilder\\/experience\\/execute",
+    "cs_code": "[{\"cond\":\"div.free-body\", \"rm_attrib\":\"class|inert\"}, {\"cond\": \"div[data-testid='article-banner-ad'],div[data-testid='ad-slot-container'],div.header-container,div[data-testid='premium-wall-slot']\", \"rm_elem\":1}]",
     "domain": "group_nz_stuff",
-    "group": "thepost.co.nz,thepress.co.nz,waikatotimes.co.nz"
+    "group": "stuff.co.nz,thepost.co.nz,thepress.co.nz,waikatotimes.co.nz"
   },
   "Group_se_impactloop": {
     "allow_cookies": 1,

@@ -88,9 +88,9 @@
     ],
     "allow_cookies": 1,
     "block_regex": "\\.q0losid\\.com\\/prod\\/pni\\/loader\\.min\\.js",
-    "ld_json_url": "div.pmd-paywall-trimmed-marker|p.wp-block-paragraph",
+    "ld_json_url": "div.pmd-paywall-trimmed-marker|div.article-content__content-group",
     "cs_code": [{"hide_elem": "div#page~div"}],
-    "upd_version": "4.5.0.9"
+    "upd_version": "4.5.1.2"
   },
   "The Economist (removed)": {
     "domain": "economist.com",
@@ -112,6 +112,13 @@
     "allow_cookies": 1,
     "block_regex": "\\/towardsdatascience\\.com\\/assets\\/entry\\.client-.+\\.js",
     "upd_version": "4.5.0.4"
+  },
+  "Daily Herald": {
+    "domain": "dailyherald.com",
+    "allow_cookies": 1,
+    "block_regex": "(\\.dailyherald\\.com\\/(script|.+\\/loader-wp\\/static\\/loader\\.min)\\.js|\\.sophi\\.io\\/)",
+    "ld_json_url": "div[data-type$='wall']|div.body-copy|1",
+    "upd_version": "4.5.1.2"
   },
   "Tribune Publishing Company": {
     "domain": "###_usa_tribune",

@@ -326,11 +326,6 @@ var defaultSites = {
     domain: "bhaskar.com",
     allow_cookies: 1
   },
-  "Bild (fetch from archive.is)": {
-    domain: "bild.de",
-    allow_cookies: 1,
-    cs_dompurify: 1
-  },
   "Bild der Wissenschaft": {
     domain: "wissenschaft.de",
     remove_cookies_select_drop: ["pw_session"]
@@ -649,7 +644,8 @@ var defaultSites = {
   "Daily Herald (USA)": {
     domain: "dailyherald.com",
     allow_cookies: 1,
-    block_regex: /\.tinypass\.com\//
+    block_regex: /(\.dailyherald\.com\/(script|.+\/loader-wp\/static\/loader\.min)\.js|\.sophi\.io\/)/,
+    cs_dompurify: 1
   },
   "Daily Mail Group UK": {
     domain: "###_uk_dmg_media",
@@ -3762,7 +3758,7 @@ var nofix_sites_obj = {
   'ch': ['suedostschweiz.ch', 'weltwoche.ch', 'woz.ch'],
   'cn': ['caixin.com', 'caixinglobal.com', 'hbr-caijing.com', 'theinitium.com', 'udn.com'],
   'cz': ['denikn.cz', 'echo24.cz', 'forbes.cz', 'hn.cz', 'idnes.cz', 'reflex.cz', 'zive.cz'],
-  'de': ['aachener-zeitung.de', 'aerzteblatt.de', 'badische-zeitung.de', 'bnn.de', 'capital.de', 'deraktionaer.de', 'deutsche-wirtschafts-nachrichten.de', 'die-glocke.de', 'donaukurier.de', 'finanz-szene.de', 'gamestar.de', 'geo.de', 'golem.de', 'haufe.de', 'jungefreiheit.de', 'kicker.de', 'lr-online.de', 'main-echo.de', 'mopo.de', 'moz.de', 'mt.de', 'mz.de', 'nn.de', 'onetz.de', 'rhein-zeitung.de', 'riffreporter.de', 'rnz.de', 'ruhrnachrichten.de', 'stimme.de', 'swp.de', 't3n.de', 'test.de', 'van-magazin.de', 'volksstimme.de', 'weltwoche.de', 'wz.de', 'zvw.de'],
+  'de': ['aachener-zeitung.de', 'aerzteblatt.de', 'badische-zeitung.de', 'bild.de', 'bnn.de', 'capital.de', 'deraktionaer.de', 'deutsche-wirtschafts-nachrichten.de', 'die-glocke.de', 'donaukurier.de', 'finanz-szene.de', 'gamestar.de', 'geo.de', 'golem.de', 'haufe.de', 'jungefreiheit.de', 'kicker.de', 'lr-online.de', 'main-echo.de', 'mopo.de', 'moz.de', 'mt.de', 'mz.de', 'nn.de', 'onetz.de', 'rhein-zeitung.de', 'riffreporter.de', 'rnz.de', 'ruhrnachrichten.de', 'stimme.de', 'swp.de', 't3n.de', 'test.de', 'van-magazin.de', 'volksstimme.de', 'weltwoche.de', 'wz.de', 'zvw.de'],
   'dk': ['borsen.dk', 'finans.dk', 'information.dk', 'jyllands-posten.dk', 'kommunen.dk', 'politiken.dk'],
   'ee': ['delfi.ee', 'postimees.ee'],
   'es': ['elordenmundial.com', 'heraldo.es', 'lavozdegalicia.es'],
