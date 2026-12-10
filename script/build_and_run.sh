@@ -153,8 +153,17 @@ if [[ -z "${BPC_SIGNING_IDENTITY+x}" && "$mode" == "install" ]]; then
   fi
 fi
 
+if /usr/bin/xcrun --find safari-web-extension-packager >/dev/null 2>&1; then
+  safari_packager="safari-web-extension-packager"
+elif /usr/bin/xcrun --find safari-web-extension-converter >/dev/null 2>&1; then
+  safari_packager="safari-web-extension-converter"
+else
+  printf 'ERROR:Could not find safari-web-extension-packager or safari-web-extension-converter. Install Xcode and try again.\n' >&2
+  exit 1
+fi
+
 printf 'STATUS:Building Safari extension (%s, build %s)…\n' "$marketing_version" "$build_version"
-/usr/bin/xcrun safari-web-extension-packager \
+/usr/bin/xcrun "$safari_packager" \
   --macos-only --no-open --no-prompt --swift --copy-resources \
   --app-name "$app_name" --bundle-identifier "$bundle_id" \
   --project-location "$scratch" "$extension_source" >/dev/null

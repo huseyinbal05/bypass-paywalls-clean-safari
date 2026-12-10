@@ -51,7 +51,16 @@ build_version="${BPC_BUILD_VERSION:-1}"
 rm -rf "$output_dir"
 mkdir -p "$output_dir"
 
-/usr/bin/xcrun safari-web-extension-packager \
+if /usr/bin/xcrun --find safari-web-extension-packager >/dev/null 2>&1; then
+  safari_packager="safari-web-extension-packager"
+elif /usr/bin/xcrun --find safari-web-extension-converter >/dev/null 2>&1; then
+  safari_packager="safari-web-extension-converter"
+else
+  printf 'Could not find safari-web-extension-packager or safari-web-extension-converter. Install Xcode and try again.\n' >&2
+  exit 1
+fi
+
+/usr/bin/xcrun "$safari_packager" \
   --ios-only --no-open --no-prompt --swift --copy-resources \
   --app-name "$app_name" \
   --bundle-identifier "$bundle_id" \

@@ -19,7 +19,8 @@ trap finish EXIT
 
 unset BPC_SIGNING_IDENTITY BPC_EXTENSION_SOURCE
 
-if ! /usr/bin/xcrun --find safari-web-extension-packager >/dev/null 2>&1; then
+if ! /usr/bin/xcrun --find safari-web-extension-packager >/dev/null 2>&1 \
+    && ! /usr/bin/xcrun --find safari-web-extension-converter >/dev/null 2>&1; then
   printf 'Install Xcode and select it for command-line builds, then try again.\n' >&2
   exit 1
 fi
