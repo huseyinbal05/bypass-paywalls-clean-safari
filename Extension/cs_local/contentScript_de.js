@@ -457,25 +457,6 @@ else if (matchDomain(['noz.de', 'shz.de'])) {
   hideDOMStyle(ads);
 }
 
-else if (matchDomain('nw.de')) {
-  let paywall = document.querySelector(cs_param.paywall_sel || 'div#paywall');
-  let article = document.querySelector(cs_param.article_sel || 'div.article-detail-entry-content > div.nw-overflow-hidden');
-  if (paywall && article) {
-    removeDOMElement(paywall);
-    article.removeAttribute('style');
-    let json_script = getArticleJsonScript();
-    if (json_script) {
-      try {
-        let json = JSON.parse(json_script.text);
-        let json_text = parseHtmlEntities(json.articleBody.replace(/\\n/g, '\n\n').replace(/\\\//g, '/').replace(/\.responsive[-@%{}()\.:;\w\s]+}\s?}/g, ''));
-        article.innerText = json_text;
-      } catch (err) {
-        console.log(err);
-      }
-    }
-  }
-}
-
 else if (matchDomain('nwzonline.de')) {
   let ads = 'div.adslot';
   hideDOMStyle(ads);

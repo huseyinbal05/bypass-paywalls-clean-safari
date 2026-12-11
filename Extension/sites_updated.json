@@ -24,11 +24,12 @@
     "nofix": 1,
     "upd_version": "4.4.9.6"
   },
-  "Business Insider Deutschland": {
-    "domain": "businessinsider.de",
+  "AutoHebdo.fr": {
+    "domain": "autohebdo.fr",
     "allow_cookies": 1,
-    "block_js_inline": "\\.businessinsider\\.de",
-    "upd_version": "4.5.0.6"
+    "ld_json_url": "div.premium-disclaimer|article>p",
+    "cs_code": [{"hide_elem":"body.post-premium article>figure,body.post-premium article>p,div.stafepress-ad-wrapper"}],
+    "upd_version": "4.5.1.3"
   },
   "Foreign Policy": {
     "domain": "foreignpolicy.com",
@@ -49,28 +50,6 @@
     "block_js_inline": "liveapp\\.inews\\.co\\.uk\\/.+\\/content\\.html",
     "block_regex": "\\.inews\\.co\\.uk\\/api\\/tinypass\\.min\\.js",
     "upd_version": "4.5.0.8"
-  },
-  "Mediahuis België": {
-    "domain": "###_be_mediahuis",
-    "group": [
-      "gva.be",
-      "hbvl.be",
-      "nieuwsblad.be",
-      "standaard.be"
-    ],
-    "remove_cookies_select_drop": ["mh_pw_se"],
-    "cs_dompurify": 1,
-    "cs_param": {"paywall_sel": "head > meta[name$='article_ispaidcontent'][content='true'], div[class^='article-body_']:empty ~ div[data-testid='paywall-position-inline-paywall']"},
-    "upd_version": "4.5.0.5"
-  },
-  "Medium": {
-    "domain": "###_medium",
-    "group": [
-      "medium.com",
-      "betterprogramming.pub"
-    ],
-    "allow_cookies": 1,
-    "upd_version": "4.5.0.4"
   },
   "Postmedia Network": {
     "domain": "###_ca_postmedia",
@@ -100,18 +79,6 @@
     "cs_block": 1,
     "cs_code": [{"cond": "html,body", "set_attrib":"style|overflow: visible !important"}],
     "upd_version": "4.4.8.7"
-  },
-  "The Post and Courier": {
-    "domain": "postandcourier.com",
-    "allow_cookies": 1,
-    "block_regex": "\\.flip-pay\\.com",
-    "upd_version": "4.5.0.6"
-  },
-  "Towards Data Science": {
-    "domain": "towardsdatascience.com",
-    "allow_cookies": 1,
-    "block_regex": "\\/towardsdatascience\\.com\\/assets\\/entry\\.client-.+\\.js",
-    "upd_version": "4.5.0.4"
   },
   "Daily Herald": {
     "domain": "dailyherald.com",

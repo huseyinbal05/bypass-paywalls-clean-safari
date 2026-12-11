@@ -1,6 +1,6 @@
 {
   "###_remove_sites": {
-    "cs_code": "businessinsider.de, postandcourier.com, thedailymash.co.uk, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.8.3",
+    "cs_code": "businessinsider.de, postandcourier.com, thedailymash.co.uk, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.8.5",
     "domain": "###"
   },
   "21news.be": {
@@ -668,9 +668,10 @@
   },
   "Group_int_autohebdo": {
     "allow_cookies": 1,
+    "cs_code": "[{\"hide_elem\":\"body.post-premium article>figure,body.post-premium article>p,div.stafepress-ad-wrapper\"}]",
     "domain": "group_int_autohebdo",
     "group": "autohebdo.de,autohebdo.it,autohebdo.jp,autohebdo.nl,autohebdo.pl,autohebdof1.com",
-    "ld_json_url": "div.box-info.yellow|div.editor|1"
+    "ld_json_url": "div.premium-disclaimer|article>p"
   },
   "Group_it_gedi": {
     "add_ext_link": "iframe[id^='__limio_frame'],div#account-pw-container|div.story__content",
@@ -1330,6 +1331,14 @@
     "allow_cookies": 1,
     "cs_code": "[{\"cond\":\"article#LOGIN\", \"rm_elem\":1}, {\"cond\":\"div.authorized-content\", \"rm_class\":\"authorized-content\"}, {\"cond\":\"div.semi-authorized-content\", \"rm_class\":\"semi-authorized-content\"}]",
     "domain": "nu.nl"
+  },
+  "Nw.de": {
+    "add_ext_link": "div#paywall|article",
+    "add_ext_link_type": "google_search_tool",
+    "allow_cookies": 1,
+    "cs_block": 1,
+    "cs_code": "[{\"cond\":\"div.nw-overflow-hidden,div[style*='filter: blur'],div[style*='linear-gradient']\", \"rm_attrib\":\"style\"}, {\"hide_elem\":\"div.box-ad-middle,div[data-type='_mgwidget']\"}]",
+    "domain": "nw.de"
   },
   "Observer.com (regwall)": {
     "allow_cookies": 1,

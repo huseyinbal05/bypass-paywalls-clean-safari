@@ -158,6 +158,21 @@ if (window.location.href.startsWith('https://codebeautify.org/htmlviewer')) {
             }
           }
           hide = 'div.msn-ads';
+        } else if (matchDomain('nw.de', hostname)) {
+          let summary = document.querySelector('div[id^="zusammenfassung-content"][class]');
+          if (summary)
+            summary.removeAttribute('class');
+          let maps = document.querySelectorAll('div[id*="-multimap-"]');
+          for (let elem of maps) {
+            let html = elem.innerHTML;
+            if (html.includes('inlined-iframe') && html.includes(' src="')) {
+              let iframe = document.createElement('iframe');
+              iframe.src = html.split(' src="')[1].split('"')[0];
+              iframe.style = 'width: 100%; height: 500px;';
+              elem.parentNode.replaceChild(iframe, elem);
+            }
+          }
+          hide = 'div[data-type="_mgwidget"]';
         } else if (matchDomain('sn.at', hostname)) {
           hide = 'div.adbox';
         } else if (matchDomain('stimme.de', hostname)) {

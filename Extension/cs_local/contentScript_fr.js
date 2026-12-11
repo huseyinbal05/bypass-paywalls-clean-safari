@@ -360,8 +360,13 @@ else if (matchDomain('atlantico.fr')) {
 }
 
 else if (matchDomain('autohebdo.fr')) {
-  if (window.location.pathname.endsWith('.html'))
-    getJsonUrl('div.box-info.yellow', '', 'div.editor', {art_append: 1});
+  if (window.location.pathname.endsWith('.html')) {
+    getJsonUrl('div.premium-disclaimer', '', 'article > p');
+    let premium_art_sel = 'body.post-premium article';
+    hideDOMStyle(premium_art_sel + ' > p, ' + premium_art_sel + ' > figure');
+  }
+  let ads = 'div.stafepress-ad-wrapper';
+  hideDOMStyle(ads);
 }
 
 else if (matchDomain('autoplus.fr')) {
@@ -565,6 +570,12 @@ else if (matchDomain('charliehebdo.fr')) {
               });
             }
           });
+        } else {
+          let intro = document.querySelector('div#principal');
+          if (intro) {
+            intro.removeAttribute('id');
+            removeDOMElement(...intro.querySelectorAll('style, button'));
+          }
         }
       }
     }

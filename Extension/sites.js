@@ -74,22 +74,6 @@ var defaultSites = {
     domain: "abqjournal.com",
     allow_cookies: 1
   },
-  "Algemeen Dagblad (+ regional/ADR; fetch from archive.is)": {
-    domain: "###_nl_dpg_adr",
-    group: [
-      "ad.nl",
-      "bd.nl",
-      "bndestem.nl",
-      "destentor.nl",
-      "ed.nl",
-      "gelderlander.nl",
-      "pzc.nl",
-      "tubantia.nl"
-    ],
-    allow_cookies: 1,
-    block_regex: "temptation\\.{domain}\\/",
-    cs_dompurify: 1
-  },
   "Alternatives Economiques": {
     domain: "alternatives-economiques.fr",
     allow_cookies: 1,
@@ -1519,12 +1503,6 @@ var defaultSites = {
     allow_cookies: 1,
     cs_dompurify: 1
   },
-  "Het Laatste Nieuws (fetch from archive.is)": {
-    domain: "hln.be",
-    allow_cookies: 1,
-    block_regex: /temptation\.hln\.be\//,
-    cs_dompurify: 1
-  },
   "Hindustan Times (not epaper)": {
     domain: "hindustantimes.com",
     allow_cookies: 1,
@@ -2167,10 +2145,6 @@ var defaultSites = {
     domain: "ndtvprofit.com",
     allow_cookies: 1,
     block_regex: /\.ampproject\.org\/v0\/amp-subscriptions-.+\.js/
-  },
-  "Neue Westfälische (text only)": {
-    domain: "nw.de",
-    allow_cookies: 1
   },
   "Neue Zürcher Zeitung": {
     domain: "nzz.ch",
@@ -3744,6 +3718,7 @@ var nofix_sites_obj = {
   'it_gedi': ['gelocal.it', 'huffingtonpost.it', 'limesonline.com'],
   'it_gruppo_nem': ['corrierealpi.it', 'ilnordest.it', 'ilpiccolo.it', 'mattinopadova.it', 'messaggeroveneto.it', 'nuovavenezia.it', 'tribunatreviso.it'],
   'mx_grupo_reforma': ['elnorte.com', 'mural.com.mx', 'reforma.com'],
+  'nl_dpg_adr': ['ad.nl', 'bd.nl', 'bndestem.nl', 'destentor.nl', 'ed.nl', 'gelderlander.nl', 'pzc.nl', 'tubantia.nl'],
   'nl_mediahuis_regional': ['dvhn.nl', 'haarlemsdagblad.nl', 'lc.nl', 'leidschdagblad.nl', 'limburger.nl', 'noordhollandsdagblad.nl'],
   'no_dn_media': ['dn.no', 'europower.no', 'fiskeribladet.no', 'hydrogeninsight.com', 'intrafish.com', 'intrafish.no', 'rechargenews.com', 'tradewindsnews.com', 'upstreamonline.com'],
   'pt_medialivre': ['cmjornal.pt', 'jornaldenegocios.pt', 'record.pt'],
@@ -3758,7 +3733,7 @@ var nofix_sites_obj = {
   'ch': ['suedostschweiz.ch', 'weltwoche.ch', 'woz.ch'],
   'cn': ['caixin.com', 'caixinglobal.com', 'hbr-caijing.com', 'theinitium.com', 'udn.com'],
   'cz': ['denikn.cz', 'echo24.cz', 'forbes.cz', 'hn.cz', 'idnes.cz', 'reflex.cz', 'zive.cz'],
-  'de': ['aachener-zeitung.de', 'aerzteblatt.de', 'badische-zeitung.de', 'bild.de', 'bnn.de', 'capital.de', 'deraktionaer.de', 'deutsche-wirtschafts-nachrichten.de', 'die-glocke.de', 'donaukurier.de', 'finanz-szene.de', 'gamestar.de', 'geo.de', 'golem.de', 'haufe.de', 'jungefreiheit.de', 'kicker.de', 'lr-online.de', 'main-echo.de', 'mopo.de', 'moz.de', 'mt.de', 'mz.de', 'nn.de', 'onetz.de', 'rhein-zeitung.de', 'riffreporter.de', 'rnz.de', 'ruhrnachrichten.de', 'stimme.de', 'swp.de', 't3n.de', 'test.de', 'van-magazin.de', 'volksstimme.de', 'weltwoche.de', 'wz.de', 'zvw.de'],
+  'de': ['aachener-zeitung.de', 'aerzteblatt.de', 'badische-zeitung.de', 'bild.de', 'bnn.de', 'capital.de', 'deraktionaer.de', 'deutsche-wirtschafts-nachrichten.de', 'die-glocke.de', 'donaukurier.de', 'finanz-szene.de', 'gamestar.de', 'geo.de', 'golem.de', 'haufe.de', 'jungefreiheit.de', 'kicker.de', 'lr-online.de', 'main-echo.de', 'mopo.de', 'moz.de', 'mt.de', 'mz.de', 'nn.de', 'nw.de', 'onetz.de', 'rhein-zeitung.de', 'riffreporter.de', 'rnz.de', 'ruhrnachrichten.de', 'stimme.de', 'swp.de', 't3n.de', 'test.de', 'van-magazin.de', 'volksstimme.de', 'weltwoche.de', 'wz.de', 'zvw.de'],
   'dk': ['borsen.dk', 'finans.dk', 'information.dk', 'jyllands-posten.dk', 'kommunen.dk', 'politiken.dk'],
   'ee': ['delfi.ee', 'postimees.ee'],
   'es': ['elordenmundial.com', 'heraldo.es', 'lavozdegalicia.es'],
@@ -3778,6 +3753,6 @@ var nofix_sites_obj = {
   'se': ['aftonbladet.se', 'epochtimes.se', 'etc.se', 'gp.se', 'svd.se'],
   'uk': ['brill.com', 'counterpress.media', 'economist.com', 'examtopics.com', 'history.org.uk', 'hsj.co.uk', 'law360.co.uk', 'lexisnexis.co.uk', 'lloydslist.com', 'mailplus.co.uk', 'newleftreview.org', 'oup.com', 'racingpost.com', 'tandfonline.com', 'taxation.co.uk', 'thecatholicherald.com', 'thetimes.com', 'tribunemag.co.uk', 'which.co.uk'],
   'za': ['businesslive.co.za', 'dailydispatch.co.za', 'theherald.co.za'],
-  'com_other': ['abplive.com', 'africa-confidential.com', 'americanscientist.org', 'arkansasonline.com', 'asiatimes.com', 'aviationweek.com', 'barrons.com', 'bgov.com', 'bigthink.com', 'bisnis.com', 'bloombergadria.com', 'bloomberglaw.com', 'bloombergtax.com', 'bmj.com', 'bnef.com', 'breakingviews.com', 'breitbart.com', 'cambiocolombia.com', 'catalyst-journal.com', 'chegg.com', 'consumerreports.org', 'cookpolitical.com', 'costar.com', 'coursehero.com', 'crunchbase.com', 'dailywire.com', 'dealstreetasia.com', 'digitimes.com', 'digitimes.com.tw', 'eenews.net', 'eliteprospects.com', 'elnuevodia.com', 'euobserver.com', 'euractiv.com', 'finance.si', 'gameinformer.com', 'gazeteoksijen.com', 'geopoliticalfutures.com', 'hbrarabic.com', 'hedgehogreview.com', 'hilltimes.com', 'ideas.tikvah.org', 'ifre.com', 'iltalehti.fi', 'investing.com', 'jacobin.com', 'janes.com', 'jazziz.com', 'kompas.id', 'law360.ca', 'law360.com', 'libertiesjournal.com', 'lorientlejour.com', 'malaysiakini.com', 'micromega.net', 'mlex.com', 'mnimarkets.com', 'moodys.com', 'morningstar.com', 'motorsport.com', 'nationaljournal.com', 'nejm.org', 'news24.com', 'newsmax.com', 'newspapers.com', 'nexos.com.mx', 'ngalarabiya.com', 'nplusonemag.com', 'on3.com', 'pagina12.com.ar', 'patreon.com', 'penews.com', 'pff.com', 'piratewires.com', 'playboy.com', 'politicopro.com', 'pressreader.com', 'reason.com', 'rtings.com', 'sciencedirect.com', 'seekingalpha.com', 'sifted.eu', 'spacenews.com', 'springer.com', 'statista.com', 'storm.mg', 'streetinsider.com', 'studocu.com', 'substack.com', 'tabletmag.com', 'taxjournal.com', 'tempo.co', 'theinformation.com', 'thejakartapost.com', 'thelancet.com', 'theparisreview.org', 'thestar.com.my', 'tipranks.com', 'tradingview.com', 'valueresearchonline.com', 'van-magazine.com', 'voguescandinavia.com', 'worldpoliticsreview.com', 'zaobao.com.sg', 'zerohedge.com']
+  'com_other': ['abplive.com', 'africa-confidential.com', 'americanscientist.org', 'arkansasonline.com', 'asiatimes.com', 'aviationweek.com', 'barrons.com', 'bgov.com', 'bigthink.com', 'bisnis.com', 'bloombergadria.com', 'bloomberglaw.com', 'bloombergtax.com', 'bmj.com', 'bnef.com', 'breakingviews.com', 'breitbart.com', 'cambiocolombia.com', 'catalyst-journal.com', 'chegg.com', 'consumerreports.org', 'cookpolitical.com', 'costar.com', 'coursehero.com', 'crunchbase.com', 'dailywire.com', 'dealstreetasia.com', 'digitimes.com', 'digitimes.com.tw', 'eenews.net', 'eliteprospects.com', 'elnuevodia.com', 'euobserver.com', 'euractiv.com', 'finance.si', 'gameinformer.com', 'gazeteoksijen.com', 'geopoliticalfutures.com', 'hbrarabic.com', 'hedgehogreview.com', 'hilltimes.com', 'hln.be', 'ideas.tikvah.org', 'ifre.com', 'iltalehti.fi', 'investing.com', 'jacobin.com', 'janes.com', 'jazziz.com', 'kompas.id', 'law360.ca', 'law360.com', 'libertiesjournal.com', 'lorientlejour.com', 'malaysiakini.com', 'micromega.net', 'mlex.com', 'mnimarkets.com', 'moodys.com', 'morningstar.com', 'motorsport.com', 'nationaljournal.com', 'nejm.org', 'news24.com', 'newsmax.com', 'newspapers.com', 'nexos.com.mx', 'ngalarabiya.com', 'nplusonemag.com', 'on3.com', 'pagina12.com.ar', 'patreon.com', 'penews.com', 'pff.com', 'piratewires.com', 'playboy.com', 'politicopro.com', 'pressreader.com', 'reason.com', 'rtings.com', 'sciencedirect.com', 'seekingalpha.com', 'sifted.eu', 'spacenews.com', 'springer.com', 'statista.com', 'storm.mg', 'streetinsider.com', 'studocu.com', 'substack.com', 'tabletmag.com', 'taxjournal.com', 'tempo.co', 'theinformation.com', 'thejakartapost.com', 'thelancet.com', 'theparisreview.org', 'thestar.com.my', 'tipranks.com', 'tradingview.com', 'valueresearchonline.com', 'van-magazine.com', 'voguescandinavia.com', 'worldpoliticsreview.com', 'zaobao.com.sg', 'zerohedge.com']
 };
 var nofix_sites = Object.values(nofix_sites_obj).flat().concat(custom_flex_nofix_domains);

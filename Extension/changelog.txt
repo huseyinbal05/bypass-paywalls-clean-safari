@@ -3,11 +3,16 @@ Changelog Bypass Paywalls Clean - Chrome
 Updates (install zip/crx-file): https://gitflic.ru/project/magnolia1234/bpc_uploads (or check X/Nitter)
 
 Post-release
+Remove Ad.nl Group
 Remove Bild.de
 Remove Historia.fr
+Remove Hln.be
 Remove LeCanardEnchaine.fr
 Remove LesEchos.fr
+Remove Nw.de
 Fix AlternativesEconomiques.fr (css)
+Fix AutoHebdo.fr (css)
+Fix CharlieHebdo.fr (image-only)
 Fix Daily Herald (ld_json_url)
 Fix Postmedia Network (css - opinion)
 
