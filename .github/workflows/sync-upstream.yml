@@ -123,7 +123,15 @@ jobs:
           if [[ -n "$existing_pr" ]]; then
             gh pr edit "$existing_pr" --title "$title" --body "$body"
           else
-            gh pr create --draft --base main --head "$branch" --title "$title" --body "$body"
+            if ! gh pr create --draft --base main --head "$branch" --title "$title" --body "$body"; then
+              issue_body="${body}"$'\n\n'"Branch \`${branch}\` was pushed with conflict markers. Open a PR manually: https://github.com/${GITHUB_REPOSITORY}/pull/new/${branch}"
+              existing_issue="$(gh issue list --state open --search "in:title \"${title}\"" --json number --jq '.[0].number // empty')"
+              if [[ -n "$existing_issue" ]]; then
+                gh issue comment "$existing_issue" --body "$issue_body"
+              else
+                gh issue create --title "$title" --body "$issue_body"
+              fi
+            fi
           fi
 
   release-beta:
