@@ -2176,7 +2176,8 @@ var defaultSites = {
   "New Zealand Herald": {
     domain: "nzherald.co.nz",
     allow_cookies: 1,
-    block_regex: /\.nzherald\.co\.nz\/zephr\//
+    block_regex: /\.nzherald\.co\.nz\/zephr\//,
+    cs_dompurify: 1
   },
   "Newsday": {
     domain: "newsday.com",

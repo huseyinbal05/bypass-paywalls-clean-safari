@@ -1729,7 +1729,7 @@ function disableJavascriptInline() {
 
 const earlySiteScriptId = 'early-site-script';
 const earlySiteScriptFile = 'contentScript_once_var.js';
-const earlySiteDomains = ['automobilwoche.de', 'journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr', 'nzherald.co.nz'].concat(grouped_sites['###_za_arena'] || []);
+const earlySiteDomains = ['automobilwoche.de', 'journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr'].concat(grouped_sites['###_za_arena'] || []);
 let earlyScriptMatches;
 
 async function syncEarlySiteScript() {

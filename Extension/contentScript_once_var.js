@@ -30,19 +30,6 @@ else if (matchDomain(['journaldemontreal.com', 'journaldequebec.com'])) {
   }
 }
 
-else if (matchDomain('nzherald.co.nz')) {
-  function nzherald_main() {
-    for (let n = 0; n < 25; n++) {
-      window.setTimeout(function () {
-        if (window.Fusion) {
-          window.Fusion.globalContent.isPremium = false;
-        }
-      }, n * 50);
-    }
-  }
-  insert_script(nzherald_main);
-}
-
 function matchDomain(domains, hostname = window.location.hostname) {
   if (typeof domains === 'string')
     domains = [domains];
