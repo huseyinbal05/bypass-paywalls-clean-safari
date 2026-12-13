@@ -2321,30 +2321,6 @@ else if (matchDomain(ca_postmedia_domains) || document.querySelector('footer li 
   hideDOMStyle(ads);
 }
 
-else if (matchDomain('caravanmagazine.in')) {
-  func_post = function () {
-    let footer = document.querySelector(article_src_sel + ' footer');
-    removeDOMElement(footer);
-  }
-  let url = url_old = window.location.href;
-  let paywall_sel = cs_param.paywall_sel || 'div.pay_wall, div.reg_wall';
-  let article_sel = cs_param.article_sel || 'div.article_content';
-  let article_src_sel = cs_param.article_src_sel || 'div#app > header ~ div';
-  setInterval(function () {
-    url = window.location.href;
-    if (url !== url_old) {
-      url_old = url;
-      if (url.match(/(\w+-){3,}/))
-        refreshCurrentTab();
-    }
-    getArchive(url, paywall_sel, '', article_sel, '', article_src_sel);
-    csDoneOnce = false;
-    let subscr_button = document.querySelector('button[aria-label="Close subscription prompt"]');
-    if (subscr_button)
-      subscr_button.click();
-  }, 1000);
-}
-
 else if (matchDomain('cen.acs.org')) {
   let meteredBar = document.querySelector('.meteredBar');
   removeDOMElement(meteredBar);

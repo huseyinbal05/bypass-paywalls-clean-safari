@@ -12,10 +12,12 @@ Remove LesEchos.fr
 Remove Nw.de
 Fix AlternativesEconomiques.fr (css)
 Fix AutoHebdo.fr (css)
+Fix CaravanMagazine.in (bot)
 Fix CharlieHebdo.fr (image-only)
 Fix Daily Herald (ld_json_url)
 Fix NzHerald (css)
 Fix Postmedia Network (css - opinion)
+Fix Vol.at (ld_json_url)
 
 * v4.5.1.0 (2026-12-06)
 Add Australia News Corp

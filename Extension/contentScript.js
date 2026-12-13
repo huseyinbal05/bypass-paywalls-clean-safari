@@ -304,6 +304,9 @@ if (bg2csData.add_ext_link) {
           case 'google_search_tool':
             article.before(googleSearchToolLink(url));
             break;
+          case 'unwall.app':
+            article.before(unwallLink(url));
+            break;
           }
         }
       }
@@ -905,6 +908,10 @@ function googleSearchToolLink(url, text_fail = 'BPC > Try for full article text 
 
 function freediumLink(url, text_fail = 'BPC > Try for full article text:\r\n') {
   return externalLink(['freedium-mirror.cfd'], 'https://{domain}/{url}', url, text_fail);
+}
+
+function unwallLink(url, text_fail = 'BPC > Try for full article text:\r\n') {
+  return externalLink(['unwall.app'], 'https://{domain}/{url}', url, text_fail);
 }
 
 function readMediumLink(url, text_fail = 'BPC > Try for full article text:\r\n') {

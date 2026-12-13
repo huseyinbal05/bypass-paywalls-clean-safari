@@ -31,6 +31,12 @@
     "cs_code": [{"hide_elem":"body.post-premium article>figure,body.post-premium article>p,div.stafepress-ad-wrapper"}],
     "upd_version": "4.5.1.3"
   },
+  "CaravanMagazine.in": {
+    "domain": "caravanmagazine.in",
+    "allow_cookies": 1,
+    "useragent": "googlebot",
+    "upd_version2": "4.5.1.5"
+  },
   "Foreign Policy": {
     "domain": "foreignpolicy.com",
     "allow_cookies": 1,

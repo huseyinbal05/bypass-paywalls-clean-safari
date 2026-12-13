@@ -746,83 +746,27 @@ else if (matchDomain('vn.at')) {
 }
 
 else if (matchDomain('vol.at')) {
-  window.setTimeout(function () {
-    let art_pars_sel = cs_param.art_pars_sel || 'article div.content-block--wrapper:not(:empty)';
-    let art_pars = document.querySelectorAll(art_pars_sel);
-    if (art_pars.length && (art_pars.length < 5) && dompurify_loaded) {
-      let article_sel = cs_param.article_sel || 'div.vodl-paywall';
-      let article = document.querySelector(article_sel);
-      if (article) {
-        article.classList.remove('vodl-paywall');
-        let json_script = document.querySelector('script#__NUXT_DATA__');
-        if (json_script) {
-          try {
-            let json = JSON.parse(json_script.text);
-            let audio_src = json.find(x => x && typeof x === 'string' && x.endsWith('.mp3'));
-            if (audio_src) {
-              let audio_button = document.querySelector('article header button');
-              if (audio_button) {
-                let audio_new = document.createElement('audio');
-                audio_new.src = audio_src;
-                audio_new.setAttribute('controls', '');
-                audio_button.parentNode.replaceChild(audio_new, audio_button);
-              }
-            }
-            let blocks_obj = json.find(x => x && typeof x === 'object' && x.blocks);
-            if (blocks_obj) {
-              let blocks = json[blocks_obj.blocks];
-              if (!(Array.isArray(blocks) && blocks.length))
-                return;
-              let intro = document.querySelector('div.lead-block');
-              removeDOMElement(intro);
-              let img_header = document.querySelector('article figure img[src]');
-              let img_origin;
-              if (img_header && img_header.src.match(/\.at\/\d/))
-                img_origin = img_header.src.split(/\/\d/)[0];
-              let parser = new DOMParser();
-              let first = true;
-              for (let par of blocks) {
-                let elem = document.createElement('div');
-                let par_type = json[json[par].t];
-                if (['HtmlBlock', 'DCXImage'].includes(par_type)) {
-                  let html = json[json[par].h];
-                  if (first) {
-                    first = false;
-                    if (html.endsWith('</figure>'))
-                      continue;
-                  }
-                  let doc = parser.parseFromString('<div class="content-block--wrapper" style="margin: 20px 0px;">' + DOMPurify.sanitize(html, dompurify_options) + '</div>', 'text/html');
-                  elem = doc.querySelector('div');
-                  if (par_type === 'HtmlBlock') {
-                    let iframely_link = elem.querySelector('div.iframely-embed > div.iframely-responsive > a[href]');
-                    if (iframely_link) {
-                      elem = document.createElement('a');
-                      elem.href = elem.innerText = iframely_link.href;
-                      elem.appendChild(document.createElement('br'));
-                    }
-                  } else {
-                    let img_hidden = elem.querySelector('img[src^="/"][srcset]');
-                    if (img_hidden && img_origin) {
-                      img_hidden.src = img_hidden.src.replace('https://www.vol.at', img_origin);
-                      img_hidden.removeAttribute('srcset');
-                    }
-                  }
-                } else if (!['Author'].includes(par_type)) {
-                  console.log(par_type);
-                  for (let key in json[par])
-                    console.log(key + ': ' + json[json[par][key]]);
-                }
-                if (elem)
-                  article.appendChild(elem);
-              }
-            }
-          } catch (err) {
-            console.log(err);
+  let art_match = window.location.pathname.match(/\/(\d+)$/);
+  if (art_match) {
+    let article_id = art_match[1];
+    if (article_id) {
+      let article_sel = 'div[data-testid="block-content"]';
+      func_post = function () {
+        let article = document.querySelector(article_sel);
+        if (article) {
+          let content = article.querySelector('div');
+          if (content)
+            content.className = article.getAttribute('class');
+          let iframes = article.querySelectorAll('iframe[style]');
+          for (let elem of iframes) {
+            elem.style.height = '500px';
+            elem.scrolling = 'yes';
           }
         }
       }
+      getJsonUrl('div.paywalled-content', '', article_sel, {art_append: 1}, article_id);
     }
-  }, 1000);
+  }
   let ads = 'div[id^="rm-adslot-"], div.vodl-ad, div[id^="piano_rec"], div.vodl-paywall';
   hideDOMStyle(ads);
 }
@@ -866,7 +810,7 @@ else if (matchDomain('welt.de')) {
   let url = window.location.href;
   getArchive(url, 'div.contains_walled_content, div.c-article-paywall', '', 'main header + div');
   addStyle('div.page-content-wrapper {overflow: auto !important; height: auto !important;}');
-  let ads = 'div[data-component="Outbrain"], div[class*="c-ad"], div.q-grey-background';
+  let ads = 'div[data-component="Outbrain"], div[class*="c-ad"], div.q-grey-background, div.addelivered';
   hideDOMStyle(ads);
 }
 

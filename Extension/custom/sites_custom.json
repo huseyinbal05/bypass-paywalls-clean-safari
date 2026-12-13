@@ -1,6 +1,6 @@
 {
   "###_remove_sites": {
-    "cs_code": "businessinsider.de, postandcourier.com, thedailymash.co.uk, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.8.5",
+    "cs_code": "businessinsider.de, postandcourier.com, thedailymash.co.uk, vol.at, zerohedge.com, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.8.7",
     "domain": "###"
   },
   "21news.be": {
@@ -1329,7 +1329,7 @@
   },
   "Nu.nl (regwall)": {
     "allow_cookies": 1,
-    "cs_code": "[{\"cond\":\"article#LOGIN\", \"rm_elem\":1}, {\"cond\":\"div.authorized-content\", \"rm_class\":\"authorized-content\"}, {\"cond\":\"div.semi-authorized-content\", \"rm_class\":\"semi-authorized-content\"}]",
+    "cs_code": "[{\"cond\":\"div.authorized-content\", \"rm_class\":\"authorized-content\"}, {\"cond\":\"div.semi-authorized-content\", \"rm_class\":\"semi-authorized-content\"}, {\"hide_elem\":\"article#LOGIN,aside.banner\"}]",
     "domain": "nu.nl"
   },
   "Nw.de": {

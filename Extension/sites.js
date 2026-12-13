@@ -427,10 +427,10 @@ var defaultSites = {
     domain: "capital.fr",
     allow_cookies: 1
   },
-  "CaravanMagazine.in (fetch from archive.is)": {
+  "CaravanMagazine.in": {
     domain: "caravanmagazine.in",
     allow_cookies: 1,
-    cs_dompurify: 1
+    useragent: "googlebot"
   },
   "CartaCapital": {
     domain: "cartacapital.com.br",
@@ -3340,7 +3340,6 @@ var defaultSites = {
   "Vorarlberg Online": {
     domain: "vol.at",
     allow_cookies: 1,
-    block_regex: /\.piano\.io\//,
     cs_dompurify: 1
   },
   "Vox Media Group": {

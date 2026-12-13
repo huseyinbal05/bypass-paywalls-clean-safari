@@ -7,7 +7,7 @@ var custom_switch = ((manifestData.optional_permissions && manifestData.optional
 var useragent_options = ['', 'googlebot', 'bingbot', 'facebookbot'];
 var referer_options = ['', 'facebook', 'google', 'twitter'];
 var random_ip_options = ['', 'all', 'eu', 'private_lan'];
-var add_ext_link_type_options = ['', 'archive.is', 'freedium', 'google_search_tool'];
+var add_ext_link_type_options = ['', 'archive.is', 'freedium', 'google_search_tool', 'unwall.app'];
 
 function capitalize(str) {
   return (typeof str === 'string') ? str.charAt(0).toUpperCase() + str.slice(1) : '';
