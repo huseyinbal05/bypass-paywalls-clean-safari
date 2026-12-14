@@ -236,6 +236,7 @@
     "*://*.eastwest.eu/*",
     "*://*.echo-online.de/*",
     "*://*.economictimes.com/*",
+    "*://*.economist.com/*",
     "*://*.editorialedomani.it/*",
     "*://*.edmontonjournal.com/*",
     "*://*.elcomercio.es/*",
@@ -899,6 +900,7 @@
     "*://*.yogajournal.com/*",
     "*://*.yorkshirepost.co.uk/*",
     "*://*.zeit.de/*",
+    "*://*.zerohedge.com/*",
     "*://*.amplitude.com/*",
     "*://*.ampproject.org/*",
     "*://*.arc-cdn.net/*",
@@ -959,5 +961,5 @@
     "*://codebeautify.org/*",
     "*://gitflic.ru/*"
   ],
-  "version": "4.5.1.4"
+  "version": "4.5.1.5"
 }

@@ -3,6 +3,8 @@ Changelog Bypass Paywalls Clean - Chrome
 Updates (install zip/crx-file): https://gitflic.ru/project/magnolia1234/bpc_uploads (or check X/Nitter)
 
 Post-release
+Add The Economist
+Add ZeroHedge
 Remove Ad.nl Group
 Remove Bild.de
 Remove Historia.fr
@@ -11,6 +13,7 @@ Remove LeCanardEnchaine.fr
 Remove LesEchos.fr
 Remove Nw.de
 Fix AlternativesEconomiques.fr (css)
+Fix Australia News Corp (link-only)
 Fix AutoHebdo.fr (css)
 Fix CaravanMagazine.in (bot)
 Fix CharlieHebdo.fr (image-only)

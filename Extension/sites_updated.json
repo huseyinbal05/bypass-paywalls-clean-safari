@@ -35,7 +35,7 @@
     "domain": "caravanmagazine.in",
     "allow_cookies": 1,
     "useragent": "googlebot",
-    "upd_version2": "4.5.1.5"
+    "upd_version": "4.5.1.5"
   },
   "Foreign Policy": {
     "domain": "foreignpolicy.com",
@@ -77,14 +77,14 @@
     "cs_code": [{"hide_elem": "div#page~div"}],
     "upd_version": "4.5.1.2"
   },
-  "The Economist (removed)": {
+  "The Economist": {
     "domain": "economist.com",
     "allow_cookies": 1,
     "block_regex": "(\\/zephr\\/feature|\\.economist\\.com\\/(latest\\/wall-ui|script)\\.js)",
-    "nofix": 1,
-    "cs_block": 1,
-    "cs_code": [{"cond": "html,body", "set_attrib":"style|overflow: visible !important"}],
-    "upd_version": "4.4.8.7"
+    "add_ext_link": "div#tp-regwall|main p[data-component='paragraph']",
+    "add_ext_link_type": "freedium",
+    "cs_code": "[{\"cond\": \"html,body\", \"set_attrib\":\"style|overflow: visible !important\"}, {\"hide_elem\":\"div[class*='adComponent'],div.ad\"}]",
+    "upd_version": "4.5.1.5"
   },
   "Daily Herald": {
     "domain": "dailyherald.com",

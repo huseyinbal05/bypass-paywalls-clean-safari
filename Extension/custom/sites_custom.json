@@ -1,6 +1,6 @@
 {
   "###_remove_sites": {
-    "cs_code": "businessinsider.de, postandcourier.com, thedailymash.co.uk, vol.at, zerohedge.com, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.8.7",
+    "cs_code": "businessinsider.de, economist.com, milesplit.com, postandcourier.com, thedailymash.co.uk, vol.at, zerohedge.com, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.8.8",
     "domain": "###"
   },
   "21news.be": {
@@ -402,16 +402,6 @@
     "add_ext_link_type": "google_search_tool",
     "allow_cookies": 1,
     "domain": "e24.no"
-  },
-  "Economist.com (interactives only)": {
-    "add_ext_link": "div#tp-regwall|main p[data-component='paragraph']",
-    "add_ext_link_type": "freedium",
-    "allow_cookies": 1,
-    "block_regex": "(\\/zephr\\/feature|\\.economist\\.com\\/(latest\\/wall-ui|script)\\.js)",
-    "block_regex_ignore_default": 1,
-    "cs_block": 1,
-    "cs_code": "[{\"cond\": \"html,body\", \"set_attrib\":\"style|overflow: visible !important\"}, {\"hide_elem\":\"div[class*='adComponent'],div.ad\"}]",
-    "domain": "economist.com"
   },
   "Ecran-total.fr": {
     "allow_cookies": 1,
@@ -1057,7 +1047,7 @@
     "add_ext_link": "div#paywall_box|article p",
     "add_ext_link_type": "google_search_tool",
     "allow_cookies": 1,
-    "cs_code": "[{\"cond\":\"body.blocked\", \"rm_class\":\"blocked\"}, {\"cond\":\"hr.pw-separator\", \"rm_class\":\"pw-separator\"}]",
+    "cs_code": "[{\"cond\":\"body.blocked\", \"rm_class\":\"blocked\"}, {\"cond\":\"hr.pw-separator\", \"rm_class\":\"pw-separator\"}, {\"add_style\":\"body {padding-top: 0px !important}\"}, {\"hide_elem\":\"div.ad_fixed_h,aside#outbrain\"}]",
     "domain": "lavozdegalicia.es"
   },
   "Legal Benchmarking Group": {
@@ -1185,11 +1175,6 @@
     "allow_cookies": 1,
     "domain": "medpagetoday.com",
     "remove_cookies": 1
-  },
-  "Milesplit.com": {
-    "allow_cookies": 1,
-    "domain": "milesplit.com",
-    "useragent": "facebookbot"
   },
   "Military.com": {
     "domain": "military.com"

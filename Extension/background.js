@@ -18,6 +18,7 @@ var restrictions = {
   'dailymail.com': /^((?!\/newspaper\.dailymail\.com\/).)*$/,
   'dn.no': /^((?!\.dn\.no\/dn\/epaper\/).)*$/,
   'economictimes.com': /\.economictimes\.com($|\/($|(__assets|prime)(\/.+)?|.+\.cms))/,
+  'economist.com': /^((?!\.economist\.com\/(video|insider)\/).)*$/,
   'espn.com': /^((?!\.espn\.com\/watch).)*$/,
   'esquire.com': /^((?!\/classic\.esquire\.com\/).)*$/,
   'expresso.pt': /^((?!\/tribuna\.expresso\.pt\/).)*$/,
@@ -1488,27 +1489,6 @@ ext_api.webRequest.onBeforeRequest.addListener(function (details) {
 {urls:["*://*.inkl.com/*"], types:["main_frame"]},
 ["blocking"]
 );
-
-// Australia News Corp redirect subscribe
-var au_news_corp_subscr = grouped_sites['###_au_news_corp'].map(domain => '*://www.' + domain + '/subscribe/*');
-ext_api.webRequest.onBeforeRequest.addListener(function (details) {
-  if (!isSiteEnabled(details) || details.url.includes('/digitalprinteditions') || !(details.url.includes('dest=') && details.url.split('dest=')[1].split('&')[0])) {
-    return;
-  }
-  let destUrl = new URL(decodeURIComponent(details.url.split('dest=')[1].split('&')[0]));
-  let article_id = destUrl.pathname.match(/\w+$/)[0];
-  if (article_id && article_id.length > 2) {
-    let updatedUrl = destUrl.origin + destUrl.pathname.replace(article_id, article_id.replace(/\w/g, x => `%${x.charCodeAt(0).toString(16).toUpperCase()}`));
-    return {
-      redirectUrl: updatedUrl
-    };
-  } else
-    return;
-}, {
-  urls: au_news_corp_subscr,
-  types: ["main_frame"]
-},
-  ["blocking"]);
 
 // fix nytimes x-frame-options (hidden iframe content)
 ext_api.webRequest.onHeadersReceived.addListener(function (details) {

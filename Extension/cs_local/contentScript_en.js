@@ -404,9 +404,6 @@ else {
     // Australia News Corp
     let au_news_corp_domains = ['adelaidenow.com.au', 'cairnspost.com.au', 'codesports.com.au', 'couriermail.com.au', 'dailytelegraph.com.au', 'geelongadvertiser.com.au', 'goldcoastbulletin.com.au', 'heraldsun.com.au', 'ntnews.com.au', 'theaustralian.com.au', 'thechronicle.com.au', 'themercury.com.au', 'townsvillebulletin.com.au', 'weeklytimesnow.com.au'];
     if (domain = matchDomain(au_news_corp_domains)) {
-      function str_encode_percent(str) {
-        return str.replace(/\w/g, x => `%${x.charCodeAt(0).toString(16).toUpperCase()}`);
-      }
       let url = window.location.href;
       csDoneOnce = true;
       if (window.location.pathname.startsWith('/subscribe/')) {
@@ -414,29 +411,12 @@ else {
           let og_url_dom = document.querySelector('head > meta[property="og:url"][content]');
           if (og_url_dom) {
             let og_url = og_url_dom.content;
-            let article_id = og_url.match(/[%\w]+$/)[0];
-            if (article_id) {
-              if (!article_id.includes('%')) {
-                let url_new = og_url.replace(article_id, str_encode_percent(article_id));
-                url_redirect_not_loop(url_new);
-              } else {
-                let og_url_orig = og_url.replace(article_id, article_id.split('%').map(x => x && String.fromCharCode(parseInt(x, 16))).join(''));
-                let article = document.querySelector('div.page-heading');
-                if (article) {
-                  article.before(googleSearchToolLink(og_url_orig));
-                  article.before(externalLink(['unwall.app'], 'https://{domain}/{url}', og_url_orig, 'BPC > Try for full article text:'));
-                }
-              }
+            let article = document.querySelector('div.page-heading');
+            if (article) {
+              article.before(googleSearchToolLink(og_url));
+              article.before(externalLink(['unwall.app'], 'https://{domain}/{url}', og_url, 'BPC > Try for full article text:'));
             }
           }
-        }
-      } else {
-        let link_origin = 'a[href^="https://www.' + domain + '/"]';
-        let au_nc_links = document.querySelectorAll(link_origin + '[href*="/news-story/"],' + link_origin + '[href*="/video/"]');
-        for (let elem of au_nc_links) {
-          let article_id = elem.href.split(/[?#]/)[0].match(/\w+$/)[0];
-          if (article_id)
-            elem.href = elem.href.replace(article_id, str_encode_percent(article_id));
         }
       }
       addStyle('html[style], body[style] {overflow: visible !important;}');
@@ -593,7 +573,7 @@ else {
     csDone = true;
 }
 
-} else if ((window.location.hostname.match(/\.(ie|uk)$/) && !matchDomain(['vogue.co.uk'])) || matchDomain(['autosport.com', 'dailymail.com', 'decanter.com', 'fnlondon.com', 'ft.com', 'gbnews.com', 'granta.com', 'iai.tv', 'irishexaminer.com', 'motorsportmagazine.com', 'newstatesman.com', 'scotsman.com', 'tes.com', 'the-independent.com', 'the-past.com', 'the-tls.com', 'thelawyer.com', 'unherd.com', 'worldeconomics.com'])) {//united kingdom/ireland
+} else if ((window.location.hostname.match(/\.(ie|uk)$/) && !matchDomain(['vogue.co.uk'])) || matchDomain(['autosport.com', 'dailymail.com', 'decanter.com', 'economist.com', 'fnlondon.com', 'ft.com', 'gbnews.com', 'granta.com', 'iai.tv', 'irishexaminer.com', 'motorsportmagazine.com', 'newstatesman.com', 'scotsman.com', 'tes.com', 'the-independent.com', 'the-past.com', 'the-tls.com', 'thelawyer.com', 'unherd.com', 'worldeconomics.com'])) {//united kingdom/ireland
 
 if (matchDomain('autocar.co.uk')) {
   let paywall = document.querySelector('div.ms-block, div.register-block');
@@ -725,6 +705,27 @@ else if (matchDomain('decanter.com')) {
       }
     }
   }
+}
+
+else if (matchDomain('economist.com')) {
+  if (window.location.pathname.startsWith('/interactive/')) {
+    document.querySelectorAll('html, body').forEach(e => e.style = 'overflow: visible !important');
+  } else {
+    let paywall = document.querySelector('div#tp-regwall');
+    if (paywall) {
+      removeDOMElement(paywall);
+      let article = document.querySelector('main p[data-component="paragraph"]');
+      if (article) {
+        if (!window.location.pathname.match(/\/(podcasts|the-world-in-brief)\//)) {
+          let url = window.location.href;
+          article.before(externalLink(['freedium-mirror.cfd'], 'https://{domain}/{url}', url, 'BPC > Try for full article text:'));
+        } else
+          header_nofix(article);
+      }
+    }
+  }
+  let ads = 'div[class*="adComponent"], div.ad';
+  hideDOMStyle(ads);
 }
 
 else if (matchDomain('fnlondon.com')) {
@@ -5446,6 +5447,39 @@ else if (matchDomain('ynet.co.il')) {
   }
   let overlay = document.querySelector('#yitwall');
   removeDOMElement(overlay);
+}
+
+else if (matchDomain('zerohedge.com')) {
+  let paywall_sel = cs_param.paywall_sel || 'div[class^="PremiumOverlay_container_"]';
+  let article_sel = cs_param.article_sel || 'div[class^="NodeContent_body_"]';
+  let paywall = document.querySelector(paywall_sel);
+  if (paywall && dompurify_loaded) {
+    removeDOMElement(paywall);
+    let article = document.querySelector(article_sel);
+    if (article) {
+      let url_src = 'https://cms.zerohedge.com' + window.location.pathname + '?_format=json';
+      fetch(url_src)
+      .then(response => {
+        if (response.ok) {
+          response.json().then(json => {
+            let body = getNestedKeys(json, 'body.0.value');
+            if (body) {
+              article.innerHTML = '';
+              let parser = new DOMParser();
+              let doc = parser.parseFromString('<div>' + DOMPurify.sanitize(body) + '</div>', 'text/html');
+              let article_new = doc.querySelector('div');
+              article.appendChild(article_new);
+            }
+          });
+        }
+      });
+    }
+  }
+  let homepage = document.querySelector('div[class^="Page_page_"]');
+  if (homepage)
+    homepage.style = 'padding-top: 50px !important;';
+  let ads = 'div.adv, div.smrt-leaderboard-container';
+  hideDOMStyle(ads);
 }
 
 else if (matchDomain(ke_nation_media_domains) || matchDomain(ke_nation_media_custom_domains)) {
