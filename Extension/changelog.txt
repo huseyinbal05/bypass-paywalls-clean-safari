@@ -9,6 +9,7 @@ Remove Ad.nl Group
 Remove Bild.de
 Remove Historia.fr
 Remove Hln.be
+Remove Inkl
 Remove LeCanardEnchaine.fr
 Remove LesEchos.fr
 Remove Nw.de

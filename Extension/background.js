@@ -1476,20 +1476,6 @@ ext_api.webRequest.onBeforeRequest.addListener(function (details) {
 ["blocking"]
 );
 
-// inkl bypass
-ext_api.webRequest.onBeforeRequest.addListener(function (details) {
-  if (!isSiteEnabled(details)) {
-    return;
-  }
-  var updatedUrl = details.url.replace(/etok=[\w]*&/, '');
-  if (details.url.includes('/signin?') && details.url.includes('redirect_to='))
-    updatedUrl = 'https://www.inkl.com' + decodeURIComponent(updatedUrl.split('redirect_to=')[1]);
-  return { redirectUrl: updatedUrl };
-},
-{urls:["*://*.inkl.com/*"], types:["main_frame"]},
-["blocking"]
-);
-
 // fix nytimes x-frame-options (hidden iframe content)
 ext_api.webRequest.onHeadersReceived.addListener(function (details) {
   if (!isSiteEnabled(details)) {

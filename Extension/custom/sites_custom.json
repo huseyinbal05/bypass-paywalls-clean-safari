@@ -1,6 +1,6 @@
 {
   "###_remove_sites": {
-    "cs_code": "businessinsider.de, economist.com, milesplit.com, postandcourier.com, thedailymash.co.uk, vol.at, zerohedge.com, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.8.8",
+    "cs_code": "businessinsider.de, economist.com, milesplit.com, postandcourier.com, thedailymash.co.uk, vol.at, zerohedge.com, group_eu_historienet, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.8.9",
     "domain": "###"
   },
   "21news.be": {
@@ -614,12 +614,6 @@
     "block_js_inline": "^",
     "domain": "group_es_serra",
     "group": "menorca.info,ultimahora.es"
-  },
-  "Group_eu_historienet": {
-    "allow_cookies": 1,
-    "block_regex": "\\.tinypass\\.com",
-    "domain": "group_eu_historienet",
-    "group": "historianet.fi,historianet.nl,historienet.dk,historienet.no,varldenshistoria.se"
   },
   "Group_eus_naiz": {
     "allow_cookies": 1,
