@@ -2999,7 +2999,7 @@ else if (matchDomain('hotnews.ro')) {
 else if (matchDomain('inc.com')) {
   let paywall = document.querySelector('div.paywall');
   if (paywall) {
-    removeDOMElement(paywall);
+    paywall.removeAttribute('class');
     let locked = document.querySelector('div.article-container--locked');
     if (locked)
       locked.className = 'article-container';

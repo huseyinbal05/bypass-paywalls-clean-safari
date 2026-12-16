@@ -50,6 +50,14 @@
     "block_regex": "\\.qiota\\.com",
     "upd_version": "4.5.0.8"
   },
+  "Inc.com": {
+    "domain": "inc.com",
+    "allow_cookies": 1,
+    "block_regex": "\\/olytics\\.omeda\\.com",
+    "cs_block": 1,
+    "cs_code": "[{\"cond\": \"div.paywall\", \"rm_attrib\":\"class\"}, {\"cond\": \"div.article-container--locked\", \"rm_class\":\"h-[600px]\"}]",
+    "upd_version": "4.5.1.6"
+  },
   "iNews": {
     "domain": "inews.co.uk",
     "allow_cookies": 1,

@@ -1573,7 +1573,8 @@ var defaultSites = {
   },
   "Inc.com": {
     domain: "inc.com",
-    block_regex: /\.tinypass\.com\//
+    allow_cookies: 1,
+    block_regex: /\/olytics\.omeda\.com\//
   },
   "Inc42": {
     domain: "inc42.com",
