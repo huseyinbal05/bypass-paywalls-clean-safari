@@ -197,9 +197,7 @@ const ruleSources = new WeakMap();
 let settingProblems = {custom: [], excluded: []};
 const inactiveCustomSites = new Map();
 let versionCheck;
-let upstreamVersionAvailable = '';
 const bundledGroups = {...grouped_sites};
-const bundledNofixSites = [...nofix_sites];
 
 async function sessionConfigKey(sites, rules, custom, excluded) {
   const payload = JSON.stringify([ext_version, sites, rules, custom, excluded]);
@@ -572,7 +570,6 @@ function checkUpstreamVersion() {
         if (!isVersion(metadata?.version))
           throw new Error('Invalid upstream version');
         newerVersion = compareVersions(metadata.version, ext_version) > 0 ? metadata.version : '';
-        upstreamVersionAvailable = newerVersion;
         updates.safariUpstreamVersion = newerVersion;
         if (isVersion(metadata.sites_custom_upd_version))
           updates.sites_custom_upd_version = metadata.sites_custom_upd_version;
@@ -1365,9 +1362,6 @@ const siteSettingsReady = ext_api.storage.local.get({
   safariUpstreamVersion: '',
   optIn: false
 }).then(async items => {
-  upstreamVersionAvailable = isVersion(items.safariUpstreamVersion) &&
-    compareVersions(items.safariUpstreamVersion, ext_version) > 0
-    ? items.safariUpstreamVersion : '';
   var sites = items.sites === null ? defaultSiteSettings() : restoreLegacySiteTitles(items.sites);
   const changes = {};
   if (sites !== items.sites)
@@ -1443,10 +1437,6 @@ ext_api.storage.onChanged.addListener(function (changes, namespace) {
     return;
   if (changes.optIn)
     optin_setcookie = changes.optIn.newValue;
-  if (changes.safariUpstreamVersion) {
-    const next = changes.safariUpstreamVersion.newValue;
-    upstreamVersionAvailable = isVersion(next) && compareVersions(next, ext_version) > 0 ? next : '';
-  }
 });
 
 ext_api.runtime.onInstalled.addListener(function (details) {
@@ -1695,10 +1685,15 @@ function disableJavascriptInline() {
 
 const earlySiteScriptId = 'early-site-script';
 const earlySiteScriptFile = 'contentScript_once_var.js';
-const earlySiteDomains = ['automobilwoche.de', 'journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr'].concat(grouped_sites['###_za_arena'] || []);
 let earlyScriptMatches;
 
+function getEarlySiteDomains() {
+  return ['automobilwoche.de', 'journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr']
+    .concat(grouped_sites['###_za_arena'] || []);
+}
+
 async function syncEarlySiteScript() {
+  const earlySiteDomains = getEarlySiteDomains();
   const domains = earlySiteDomains.filter(domain =>
     enabledSites.includes(domain) && !matchDomain(excludedSites, domain));
   const pattern = domain => '*://*.' + domain + '/*';
@@ -1739,7 +1734,7 @@ async function syncEarlySiteScript() {
 }
 
 function runEarlySiteScriptFallback(tab) {
-  const domain = matchUrlDomain(earlySiteDomains, tab.url);
+  const domain = matchUrlDomain(getEarlySiteDomains(), tab.url);
   if (earlyScriptMatches && domain && enabledSites.includes(domain) && isSiteEnabled(tab) &&
       !earlyScriptMatches.includes('*://*.' + domain + '/*')) {
     ext_api.scripting.executeScript({
@@ -1762,7 +1757,8 @@ ext_api.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
           runOnTab_once(tab);
         }, timeout);
       }
-      runEarlySiteScriptFallback(tab);
+      if (tab_status === 'loading' || (!tab_status && changeInfo.url))
+        runEarlySiteScriptFallback(tab);
     }).catch(() => {});
   }
 });
@@ -2210,7 +2206,7 @@ ext_api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     return true;
   }
   if (message.request === 'custom_domain' && message.data && message.data.domain && sender.tab) {
-    siteSettingsReady.then(async () => {
+    queueSiteRuleUpdate(async () => {
       let custom_domain = message.data.domain;
       let group = message.data.group;
       let nofix = message.data.nofix;
@@ -2246,7 +2242,7 @@ ext_api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
         custom_flex_not_domains.push(custom_domain);
         await saveFlexSessionState();
       }
-    }).catch(() => {});
+    });
   }
   if (['popup_show_toggle', 'site_switch'].includes(message.request) &&
       isExtensionPage(sender, 'options/popup.html')) {

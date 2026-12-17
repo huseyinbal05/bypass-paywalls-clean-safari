@@ -35,6 +35,6 @@ jobs:
 
       - name: Check shell and Python scripts
         run: |
-          bash -n script/build_and_run.sh script/update_from_source.sh script/build_ios_project.sh "Update Safari Extension.command"
+          bash -n script/build_and_run.sh script/update_from_source.sh
           python3 -m py_compile script/sync_upstream.py script/update_metadata.py
           python3 script/update_metadata.py --check

@@ -17,9 +17,6 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    outputs:
-      applied: ${{ steps.sync.outputs.applied }}
-      to_version: ${{ steps.sync.outputs.to_version }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -66,7 +63,6 @@ jobs:
           fi
           if grep -q '"applied": true' /tmp/sync-summary.json; then
             cp /tmp/upstream-new.zip script/upstream-baseline.zip
-            python3 script/update_metadata.py
           fi
 
       - name: Commit and push clean sync to main
@@ -133,9 +129,3 @@ jobs:
               fi
             fi
           fi
-
-  release-beta:
-    needs: sync
-    if: needs.sync.outputs.applied == 'true'
-    uses: ./.github/workflows/release-beta.yml
-    secrets: inherit

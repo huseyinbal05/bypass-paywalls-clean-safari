@@ -1,22 +1,26 @@
 var ext_api = browser;
 
+function setOptionError(message) {
+  for (const error of document.querySelectorAll('[id^="error"]'))
+    error.textContent = message;
+}
+
 // Save the selection only after Safari applies the corresponding network rules.
 async function save_options() {
   const inputs = Array.from(document.querySelectorAll('#bypass_sites input'));
   const sites = Object.fromEntries(inputs.filter(input => input.checked)
     .map(input => [input.dataset.key, input.dataset.value]));
   const buttons = document.querySelectorAll('#save, #save_top');
-  const error = document.getElementById('error');
-  error.textContent = '';
+  setOptionError('');
   for (const button of buttons)
     button.disabled = true;
 
   try {
     const result = await ext_api.runtime.sendMessage({request: 'save_site_selection', sites});
     if (!result?.ok) {
-      error.textContent = result?.detail || (result?.ruleApplyFailed
+      setOptionError(result?.detail || (result?.ruleApplyFailed
         ? 'Safari rejected the network rules. Your previous selections are still saved.'
-        : 'Could not save site selections.');
+        : 'Could not save site selections.'));
       return;
     }
 
@@ -25,7 +29,7 @@ async function save_options() {
       setTimeout(() => { status.textContent = ''; }, 800);
     }
   } catch (failure) {
-    error.textContent = 'Could not save site selections.';
+    setOptionError('Could not save site selections.');
   } finally {
     for (const button of buttons)
       button.disabled = false;
@@ -214,7 +218,7 @@ function closeButton() {
 
 async function changeSiteRules(event) {
   const button = event.currentTarget;
-  const errorMessage = document.getElementById('error');
+  setOptionError('');
   button.disabled = true;
   try {
     if (button.id === 'check_sites_updated' && !await requestUpstreamAccess())
@@ -236,7 +240,7 @@ async function changeSiteRules(event) {
   }
 
   function showUpdateError(message) {
-    errorMessage.textContent = message;
+    setOptionError(message);
     button.disabled = false;
   }
 }

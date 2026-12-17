@@ -46,17 +46,20 @@ def snapshot(directory):
         directories[:] = [
             name for name in directories if not ignore_metadata((folder / name).relative_to(directory))
         ]
-        for name in (*directories, *names):
+        for name in directories:
+            file = folder / name
+            if file.is_symlink():
+                raise ValueError(f"Unexpected symbolic link: {file}")
+        for name in names:
             file = folder / name
             path = file.relative_to(directory)
             if ignore_metadata(path):
                 continue
             if file.is_symlink():
                 raise ValueError(f"Unexpected symbolic link: {file}")
-            if name in names:
-                if not file.is_file():
-                    raise ValueError(f"Expected a regular file at {file}")
-                files[path.as_posix()] = file.read_bytes()
+            if not file.is_file():
+                raise ValueError(f"Expected a regular file at {file}")
+            files[path.as_posix()] = file.read_bytes()
     return files
 
 

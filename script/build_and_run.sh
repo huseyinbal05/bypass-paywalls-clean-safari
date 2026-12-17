@@ -2,45 +2,23 @@
 set -euo pipefail
 
 mode="run"
-wait_pid=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --build-only)
-      if [[ "$mode" != "run" ]]; then
-        printf 'Usage: %s [--build-only | --install [--wait-pid <pid>]]\n' "$0" >&2
-        exit 2
-      fi
-      mode="build-only"
-      shift
-      ;;
     --install)
       if [[ "$mode" != "run" ]]; then
-        printf 'Usage: %s [--build-only | --install [--wait-pid <pid>]]\n' "$0" >&2
+        printf 'Usage: %s [--install]\n' "$0" >&2
         exit 2
       fi
       mode="install"
       shift
       ;;
-    --wait-pid)
-      if [[ $# -lt 2 || ! "$2" =~ ^[0-9]+$ ]]; then
-        printf 'Usage: %s [--build-only | --install [--wait-pid <pid>]]\n' "$0" >&2
-        exit 2
-      fi
-      wait_pid="$2"
-      shift 2
-      ;;
     *)
-      printf 'Usage: %s [--build-only | --install [--wait-pid <pid>]]\n' "$0" >&2
+      printf 'Usage: %s [--install]\n' "$0" >&2
       exit 2
       ;;
   esac
 done
-
-if [[ -n "$wait_pid" && "$mode" != "install" ]]; then
-  printf 'Usage: %s [--build-only | --install [--wait-pid <pid>]]\n' "$0" >&2
-  exit 2
-fi
 
 compute_extension_hash() {
   local dir="$1"
@@ -74,8 +52,6 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 extension_source="${BPC_EXTENSION_SOURCE:-$root/Extension}"
 app_name="Bypass Paywalls Clean for Safari"
 bundle_id="org.bpc.safari.Bypass-Paywalls-Clean-for-Safari"
-build_dir="$root/build"
-archive="$build_dir/$app_name.zip"
 
 if [[ ! -f "$extension_source/manifest.json" ]]; then
   printf 'ERROR:Extension manifest.json not found at %s\n' "$extension_source" >&2
@@ -182,21 +158,13 @@ xcodebuild_args=(
   -scheme "$app_name"
   -configuration Release
   -derivedDataPath "$scratch/DerivedData"
+  -destination "platform=macOS,arch=$(uname -m)"
   CODE_SIGN_IDENTITY=-
   DEVELOPMENT_TEAM=
   MACOSX_DEPLOYMENT_TARGET="$deployment_target"
   MARKETING_VERSION="$marketing_version"
   CURRENT_PROJECT_VERSION="$build_version"
 )
-if [[ "$mode" == "build-only" ]]; then
-  xcodebuild_args+=(
-    -destination "generic/platform=macOS"
-    "ARCHS=arm64 x86_64"
-    ONLY_ACTIVE_ARCH=NO
-  )
-else
-  xcodebuild_args+=(-destination "platform=macOS,arch=$(uname -m)")
-fi
 
 /usr/bin/xcodebuild "${xcodebuild_args[@]}" build
 
@@ -253,14 +221,6 @@ if [[ -n "$installed_requirement" ]]; then
   fi
 fi
 
-if [[ "$mode" == "build-only" ]]; then
-  mkdir -p "$build_dir"
-  /usr/bin/ditto -c -k --keepParent --norsrc --noextattr --noqtn "$product" "$scratch/$app_name.zip"
-  mv -f "$scratch/$app_name.zip" "$archive"
-  printf '%s\n' "$archive"
-  exit 0
-fi
-
 if [[ "$mode" == "run" ]]; then
   launch_dir="${TMPDIR:-/tmp}/bpc-safari-local"
   mkdir -p "$launch_dir"
@@ -284,49 +244,6 @@ cleanup_staging() {
 trap cleanup_staging EXIT
 
 /usr/bin/ditto "$product" "$staged_app"
-
-if [[ -n "$wait_pid" ]]; then
-  printf 'STATUS:Installing update and relaunching…\n'
-  trap - EXIT
-  /usr/bin/nohup /bin/bash -c '
-    wait_pid="$1"
-    launch_app="$2"
-    staged_app="$3"
-    previous_app="$4"
-    staging_dir="$5"
-    scratch="$6"
-
-    for _ in $(seq 1 50); do
-      kill -0 "$wait_pid" 2>/dev/null || break
-      /bin/sleep 0.1
-    done
-    if kill -0 "$wait_pid" 2>/dev/null; then
-      kill "$wait_pid" 2>/dev/null || true
-      for _ in $(seq 1 20); do
-        kill -0 "$wait_pid" 2>/dev/null || break
-        /bin/sleep 0.1
-      done
-    fi
-
-    if [[ -e "$launch_app" ]]; then
-      mv "$launch_app" "$previous_app"
-    fi
-    if ! mv "$staged_app" "$launch_app"; then
-      if [[ -e "$previous_app" && ! -e "$launch_app" ]]; then
-        mv "$previous_app" "$launch_app" || true
-      fi
-      rm -rf "$scratch" "$staging_dir"
-      exit 1
-    fi
-
-    rm -rf "$scratch" "$staging_dir"
-    /usr/bin/open "$launch_app" 9>&-
-  ' _ "$wait_pid" "$launch_app" "$staged_app" "$previous_app" "$staging_dir" "$scratch" \
-    </dev/null >/dev/null 2>&1 &
-  exec 9>&-
-  printf 'READY_TO_SWAP\n'
-  exit 0
-fi
 
 # Quit any running instance before swapping so `open` launches the new build.
 if [[ "$mode" == "install" ]] && /usr/bin/pgrep -x "$app_name" >/dev/null 2>&1; then

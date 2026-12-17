@@ -27,18 +27,18 @@ function renderUpdateNotice({safariUpdateVersion, safariUpstreamVersion} = {}) {
   const releaseLink = document.createElement('a');
   const ios = isIOS();
   if (ios) {
-    releaseLink.href = 'https://github.com/huseyinbal05/bypass-paywalls-clean-safari/releases';
+    releaseLink.href = 'https://github.com/huseyinbal05/bypass-paywalls-clean-safari';
     releaseLink.target = '_blank';
     releaseLink.rel = 'noopener noreferrer';
   } else {
     releaseLink.href = 'bpc-safari://update';
   }
   if (isNewerVersion(safariUpdateVersion)) {
-    releaseLink.title = ios ? 'View Safari releases on GitHub' : 'Open the app to install the Safari update';
+    releaseLink.title = ios ? 'View the Safari repository on GitHub' : 'Open the app to install the Safari update';
     releaseLink.textContent = 'Update available (v' + safariUpdateVersion + ')';
     updateSpan.append(releaseLink);
   } else if (isNewerVersion(safariUpstreamVersion)) {
-    releaseLink.title = ios ? 'View Safari releases on GitHub' : 'Open the app to check for a Safari update';
+    releaseLink.title = ios ? 'View the Safari repository on GitHub' : 'Open the app to check for a Safari update';
     releaseLink.textContent = 'Upstream v' + safariUpstreamVersion + ' released; Safari update may follow';
     updateSpan.append(releaseLink);
   }

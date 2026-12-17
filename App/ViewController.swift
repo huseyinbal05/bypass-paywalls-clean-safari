@@ -5,13 +5,12 @@ import WebKit
 
 private let extensionBundleIdentifier = "org.bpc.safari.Bypass-Paywalls-Clean-for-Safari.Extension"
 private let installedAppPath = "/Applications/Bypass Paywalls Clean for Safari.app"
-private let releasesURL = URL(string: "https://github.com/huseyinbal05/bypass-paywalls-clean-safari/releases")!
 
 final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler {
     @IBOutlet var webView: WKWebView!
 
     private enum UpdateMode {
-        case adhocBeta
+        case unsigned
         case wrongLocation
         case ready
     }
@@ -19,8 +18,8 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
     private var updateMode: UpdateMode = .ready
     private var isBusy = false
     private var updateAvailable = false
-    private var appUpdateAvailable = false
     private var availableRemoteVersion: String?
+    private var isWebViewLoaded = false
     private var hasAutoChecked = false
     private var autoApplyPending = false
     private var runningProcess: Process?
@@ -76,6 +75,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isWebViewLoaded = true
         sendInitialUpdateState()
 
         SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: extensionBundleIdentifier) { state, error in
@@ -121,7 +121,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
 
     private func detectUpdateMode() -> UpdateMode {
         if isAdhocSigned() {
-            return .adhocBeta
+            return .unsigned
         }
         let currentPath = Bundle.main.bundleURL.standardizedFileURL.resolvingSymlinksInPath().path
         if currentPath != installedAppPath {
@@ -148,12 +148,12 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
     private func sendInitialUpdateState() {
         let versionText = "Version \(installedVersion) (Build \(installedBuild))"
         switch updateMode {
-        case .adhocBeta:
+        case .unsigned:
             pushUIState([
                 "version": versionText,
-                "buttonTitle": "Open GitHub Releases…",
-                "buttonEnabled": true,
-                "status": "Downloaded beta builds update from GitHub Releases.",
+                "buttonTitle": "Check for Updates…",
+                "buttonEnabled": false,
+                "status": "Sign with an Apple Development certificate to enable in-app updates.",
                 "statusKind": "muted"
             ])
         case .wrongLocation:
@@ -179,8 +179,11 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         guard !isBusy else { return }
 
         switch updateMode {
-        case .adhocBeta:
-            NSWorkspace.shared.open(releasesURL)
+        case .unsigned:
+            pushUIState([
+                "status": "Sign the app with a Personal Team certificate to update it from inside the app.",
+                "statusKind": "error"
+            ])
             return
         case .wrongLocation:
             pushUIState([
@@ -200,12 +203,17 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
     }
 
     private func handleDeepLinkUpdate() {
+        guard isWebViewLoaded else { return }
         AppDelegate.pendingAutoUpdate = false
         guard !isBusy else { return }
+        hasAutoChecked = true
 
         switch updateMode {
-        case .adhocBeta:
-            NSWorkspace.shared.open(releasesURL)
+        case .unsigned:
+            pushUIState([
+                "status": "Sign the app with a Personal Team certificate to update it from inside the app.",
+                "statusKind": "error"
+            ])
             return
         case .wrongLocation:
             pushUIState([
@@ -251,13 +259,11 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
     }
 
     private func runUpdater(mode: String) {
+        guard !isBusy else { return }
         guard let scriptURL = verifiedUpdaterScript() else { return }
 
         isBusy = true
         let isApplying = (mode == "--apply")
-        if !isApplying {
-            appUpdateAvailable = false
-        }
         pushUIState([
             "buttonTitle": isApplying ? "Updating…" : "Checking…",
             "buttonEnabled": false,
@@ -398,7 +404,6 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
                     if let finalCheck {
                         let shouldAutoApply = self.autoApplyPending
                         self.autoApplyPending = false
-                        self.appUpdateAvailable = finalAppUpdate
                         let appNote = finalAppUpdate
                             ? " Companion app changes are also available — run ./script/build_and_run.sh --install when convenient."
                             : ""
