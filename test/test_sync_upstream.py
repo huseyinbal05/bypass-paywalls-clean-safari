@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -103,6 +105,29 @@ class UpstreamSyncTests(unittest.TestCase):
             text=True,
         ).strip()
         self.assertEqual(meta['extension_hash'], bash_hash)
+
+    def test_extract_zip_safely_rejects_excessive_entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            zip_path = root / 'many.zip'
+            with zipfile.ZipFile(zip_path, 'w') as archive:
+                for idx in range(5):
+                    archive.writestr(f'file_{idx}.txt', 'x')
+                archive.writestr('manifest.json', '{}')
+            with mock.patch.object(sync, 'MAX_ZIP_ENTRIES', 3):
+                with self.assertRaisesRegex(ValueError, 'Too many entries'):
+                    sync.extract_zip_safely(zip_path, root / 'out')
+
+    def test_extract_zip_safely_rejects_excessive_uncompressed_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            zip_path = root / 'large.zip'
+            with zipfile.ZipFile(zip_path, 'w') as archive:
+                archive.writestr('manifest.json', '{"version":"1.0"}')
+                archive.writestr('payload.txt', '0123456789abcdef0123')
+            with mock.patch.object(sync, 'MAX_ZIP_UNCOMPRESSED_BYTES', 16):
+                with self.assertRaisesRegex(ValueError, 'exceeds limit'):
+                    sync.extract_zip_safely(zip_path, root / 'out')
 
 
 if __name__ == '__main__':

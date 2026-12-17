@@ -8,6 +8,7 @@ extension Notification.Name {
 @main
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static var pendingAutoUpdate = false
+    static var isApplyingUpdate = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard let appMenu = NSApp.mainMenu?.items.first?.submenu else { return }
@@ -21,7 +22,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        !AppDelegate.isApplyingUpdate
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        AppDelegate.isApplyingUpdate ? .terminateCancel : .terminateNow
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

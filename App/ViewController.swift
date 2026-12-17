@@ -6,7 +6,7 @@ import WebKit
 private let extensionBundleIdentifier = "org.bpc.safari.Bypass-Paywalls-Clean-for-Safari.Extension"
 private let installedAppPath = "/Applications/Bypass Paywalls Clean for Safari.app"
 
-final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler {
+final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler, NSWindowDelegate {
     @IBOutlet var webView: WKWebView!
 
     private enum UpdateMode {
@@ -17,6 +17,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
 
     private var updateMode: UpdateMode = .ready
     private var isBusy = false
+    private var isApplyingUpdate = false
     private var updateAvailable = false
     private var availableRemoteVersion: String?
     private var isWebViewLoaded = false
@@ -64,6 +65,11 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         }
     }
 
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        view.window?.delegate = self
+    }
+
     deinit {
         if let checkObserver {
             NotificationCenter.default.removeObserver(checkObserver)
@@ -71,7 +77,14 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         if let runUpdateObserver {
             NotificationCenter.default.removeObserver(runUpdateObserver)
         }
+        if view.window?.delegate === self {
+            view.window?.delegate = nil
+        }
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "controller")
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        !isApplyingUpdate
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -134,13 +147,13 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         var staticCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &staticCode) == errSecSuccess,
               let staticCode else {
-            return false
+            return true
         }
         var infoCF: CFDictionary?
         guard SecCodeCopySigningInformation(staticCode, [], &infoCF) == errSecSuccess,
               let info = infoCF as? [String: Any],
               let flags = info[kSecCodeInfoFlags as String] as? UInt32 else {
-            return false
+            return true
         }
         return (flags & SecCodeSignatureFlags.adhoc.rawValue) != 0
     }
@@ -205,7 +218,12 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
     private func handleDeepLinkUpdate() {
         guard isWebViewLoaded else { return }
         AppDelegate.pendingAutoUpdate = false
-        guard !isBusy else { return }
+        if isBusy {
+            if !isApplyingUpdate {
+                autoApplyPending = true
+            }
+            return
+        }
         hasAutoChecked = true
 
         switch updateMode {
@@ -264,6 +282,8 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
 
         isBusy = true
         let isApplying = (mode == "--apply")
+        isApplyingUpdate = isApplying
+        AppDelegate.isApplyingUpdate = isApplying
         pushUIState([
             "buttonTitle": isApplying ? "Updating…" : "Checking…",
             "buttonEnabled": false,
@@ -390,6 +410,8 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
                 guard let self else { return }
                 self.runningProcess = nil
                 self.isBusy = false
+                self.isApplyingUpdate = false
+                AppDelegate.isApplyingUpdate = false
 
                 if proc.terminationStatus == 0 {
                     if isApplying && finalReady {
@@ -471,6 +493,8 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
             runningProcess = process
         } catch {
             isBusy = false
+            isApplyingUpdate = false
+            AppDelegate.isApplyingUpdate = false
             pushUIState([
                 "buttonTitle": updateAvailable ? "Update & Relaunch" : "Check for Updates…",
                 "buttonEnabled": true,

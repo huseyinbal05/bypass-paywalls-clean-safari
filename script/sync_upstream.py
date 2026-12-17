@@ -27,6 +27,8 @@ CHROME_ONLY = {
     "README.md", "custom/manifest.json", "options/offscreen.html",
     "options/offscreen.js", "updates.xml",
 }
+MAX_ZIP_ENTRIES = 2000
+MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 
 
 def ignore_metadata(path):
@@ -65,8 +67,12 @@ def snapshot(directory):
 
 def extract_zip_safely(zip_path, destination):
     dest_root = destination.resolve()
+    total_bytes = 0
     with zipfile.ZipFile(zip_path) as archive:
-        for info in archive.infolist():
+        infos = archive.infolist()
+        if len(infos) > MAX_ZIP_ENTRIES:
+            raise ValueError(f"Too many entries in ZIP archive ({len(infos)} > {MAX_ZIP_ENTRIES})")
+        for info in infos:
             mode = (info.external_attr >> 16) & 0o170000
             if mode == stat.S_IFLNK:
                 raise ValueError(f"Unexpected symbolic link in ZIP: {info.filename}")
@@ -79,9 +85,18 @@ def extract_zip_safely(zip_path, destination):
             if info.is_dir():
                 target.mkdir(parents=True, exist_ok=True)
             else:
+                if info.file_size > MAX_ZIP_UNCOMPRESSED_BYTES or total_bytes + info.file_size > MAX_ZIP_UNCOMPRESSED_BYTES:
+                    raise ValueError(f"ZIP uncompressed size exceeds limit ({MAX_ZIP_UNCOMPRESSED_BYTES} bytes)")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(info, "r") as src, open(target, "wb") as dst:
-                    shutil.copyfileobj(src, dst)
+                    while True:
+                        chunk = src.read(65536)
+                        if not chunk:
+                            break
+                        total_bytes += len(chunk)
+                        if total_bytes > MAX_ZIP_UNCOMPRESSED_BYTES:
+                            raise ValueError(f"ZIP uncompressed size exceeds limit ({MAX_ZIP_UNCOMPRESSED_BYTES} bytes)")
+                        dst.write(chunk)
 
     if (dest_root / "manifest.json").is_file():
         return dest_root

@@ -70,6 +70,7 @@ jobs:
         env:
           TO_VERSION: ${{ steps.sync.outputs.to_version }}
         run: |
+          python3 script/update_metadata.py --check
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Extension script/upstream-baseline.json script/upstream-baseline.zip update-metadata.json
