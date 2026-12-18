@@ -83,29 +83,34 @@ ext_api.tabs.query({
   }
 });
 
-document.getElementById("clear_cookies").addEventListener('click', function () {
-if (!cookie_domain)
-  return;
-if (custom_switch)
-  ext_api.permissions.request({
-    origins: ["*://*." + cookie_domain + "/*"]
-  }, function (granted) {
-    if (granted) {
-      ext_api.runtime.sendMessage({
-        request: 'clear_cookies'
-      });
-    }
-  });
-else
-  ext_api.permissions.contains({
-    origins: ["*://*." + cookie_domain + "/*"]
-  }, function (result) {
-    if (result) {
-      ext_api.runtime.sendMessage({
-        request: 'clear_cookies'
-      });
-    }
-  });
+async function getActiveCookieDomain() {
+  if (cookie_domain)
+    return cookie_domain;
+  const tabs = await ext_api.tabs.query({active: true, currentWindow: true}).catch(() => []);
+  if (tabs && tabs[0] && /^http/.test(tabs[0].url)) {
+    cookie_domain = getCookiePermDomain(new URL(tabs[0].url).hostname);
+    return cookie_domain;
+  }
+  return '';
+}
+
+document.getElementById("clear_cookies").addEventListener('click', async function () {
+  const domain = await getActiveCookieDomain();
+  const error = document.getElementById('site-switch-error');
+  if (error)
+    error.textContent = '';
+  if (!domain)
+    return;
+  const origin = "*://*." + domain + "/*";
+  const granted = custom_switch
+    ? await ext_api.permissions.request({origins: [origin]}).catch(() => false)
+    : await ext_api.permissions.contains({origins: [origin]}).catch(() => false);
+  if (!granted) {
+    if (error)
+      error.textContent = 'Allow access to ' + domain + ' in Safari’s extension settings to clear its cookies.';
+    return;
+  }
+  await ext_api.runtime.sendMessage({request: 'clear_cookies'}).catch(() => {});
 });
 
 function showArchiveLinks() {

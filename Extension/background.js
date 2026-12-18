@@ -198,6 +198,7 @@ let settingProblems = {custom: [], excluded: []};
 const inactiveCustomSites = new Map();
 let versionCheck;
 const bundledGroups = {...grouped_sites};
+const bundledNofixSites = [...nofix_sites];
 
 async function sessionConfigKey(sites, rules, custom, excluded) {
   const payload = JSON.stringify([ext_version, sites, rules, custom, excluded]);
@@ -1656,10 +1657,6 @@ function disableJavascriptInline() {
   function runOnTab_once(tab) {
     let tabId = tab.id;
     let url = tab.url;
-    ext_api.scripting.executeScript({
-      target: {tabId},
-      files: ['options/toggleIcon.js']
-    }).catch(() => {});
 
     // load contentScript_once.js to identify custom site (flex) of group
     if (!(matchUrlDomain(custom_flex_domains.concat(custom_flex_not_domains, customSites_domains, updatedSites_domains_new, excludedSites, nofix_sites), url) || matchUrlDomain(defaultSites_domains, url))) {
@@ -1707,16 +1704,31 @@ async function syncEarlySiteScript() {
       await scripting.unregisterContentScripts({ids: staleIds});
     const current = registered.find(script => script.id === earlySiteScriptId);
     earlyScriptMatches = current?.matches ?? [];
+    const scriptSpec = {
+      id: earlySiteScriptId,
+      matches,
+      js: [earlySiteScriptFile],
+      runAt: 'document_start',
+      world: 'MAIN',
+      persistAcrossSessions: true
+    };
+    if (excludeMatches.length)
+      scriptSpec.excludeMatches = excludeMatches;
     if (current && !matches.length) {
       await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
     } else if (!current && matches.length) {
-      await scripting.registerContentScripts([{
-        id: earlySiteScriptId, matches, excludeMatches, js: [earlySiteScriptFile],
-        runAt: 'document_start', world: 'MAIN', persistAcrossSessions: true
-      }]);
+      await scripting.registerContentScripts([scriptSpec]);
     } else if (current && (current.matches.join() !== matches.join() ||
                            (current.excludeMatches ?? []).join() !== excludeMatches.join())) {
-      await scripting.updateContentScripts([{id: earlySiteScriptId, matches, excludeMatches}]);
+      if (!excludeMatches.length && current.excludeMatches?.length) {
+        await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
+        await scripting.registerContentScripts([scriptSpec]);
+      } else {
+        const update = excludeMatches.length
+          ? {id: earlySiteScriptId, matches, excludeMatches}
+          : {id: earlySiteScriptId, matches};
+        await scripting.updateContentScripts([update]);
+      }
     }
     earlyScriptMatches = matches;
   } catch (error) {
@@ -2013,11 +2025,29 @@ ext_api.tabs.onActivated.addListener(function (activeInfo) {
     siteSettingsReady.then(() => ext_api.tabs.get(activeInfo.tabId, updateBadge)).catch(() => {});
 });
 
+const darkModeQuery = typeof globalThis.matchMedia === 'function'
+  ? globalThis.matchMedia('(prefers-color-scheme: dark)')
+  : null;
+
+function syncDefaultToolbarIcon() {
+  if (!darkModeQuery || !ext_api.action?.setIcon)
+    return;
+  const icon = darkModeQuery.matches ? 'bypass-dark.png' : 'bypass.png';
+  ext_api.action.setIcon({path: {'128': icon}}).catch(() => {});
+}
+
+if (darkModeQuery) {
+  syncDefaultToolbarIcon();
+  darkModeQuery.addEventListener?.('change', syncDefaultToolbarIcon);
+}
+
 var gpw_no_badge_domains = Object.values(defaultSites).filter(x => x.block_regex_general && !x.domain.startsWith('###') && x.excluded_domains && x.excluded_domains.includes(x.domain)).map(x => x.domain);
 function updateBadge(activeTab) {
   if (ext_api.runtime.lastError || !activeTab)
     return;
   const tabId = activeTab.id;
+  if (activeTab.incognito && ext_api.action?.setIcon)
+    ext_api.action.setIcon({tabId, path: {'128': 'bypass-dark.png'}}).catch(() => {});
   let badgeText = '';
   let color = 'red';
   let currentUrl = activeTab.url;
@@ -2190,11 +2220,6 @@ async function clear_cookies() {
 }
 
 ext_api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
-  if (message.request === 'update_toolbar_icon' && sender.tab) {
-    const icon = message.dark || sender.tab.incognito ? 'bypass-dark.png' : 'bypass.png';
-    ext_api.action.setIcon({tabId: sender.tab.id, path: {'128': icon}}).catch(() => {});
-    return;
-  }
   if (message.request === 'clear_cookies' && isExtensionPage(sender, 'options/popup.html')) {
     clear_cookies().then(() => sendResponse(true), () => sendResponse(false));
     return true;
@@ -2289,24 +2314,40 @@ ext_api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   }
 
   if (message.request === 'getExtFetch' && message.data && sender.tab) {
+    const sendOptions = sender.frameId !== undefined ? {frameId: sender.frameId} : undefined;
     fetchExternalData(message.data).then(async (data) => {
-      await ext_api.tabs.sendMessage(sender.tab.id, {msg: 'showExtFetch', data});
+      await ext_api.tabs.sendMessage(sender.tab.id, {msg: 'showExtFetch', data}, sendOptions);
       sendResponse(true);
     }).catch(() => sendResponse(false));
     return true;
   }
 
   if (message.request === 'getExtSrc' && message.data && sender.tab) {
+    const sendOptions = sender.frameId !== undefined ? {frameId: sender.frameId} : undefined;
     fetchArticleSource(message.data).then(async (data) => {
-      await ext_api.tabs.sendMessage(sender.tab.id, {msg: 'showExtSrc', data});
+      await ext_api.tabs.sendMessage(sender.tab.id, {msg: 'showExtSrc', data}, sendOptions);
       sendResponse(true);
     }).catch(() => sendResponse(false));
     return true;
   }
 });
 
+function resolveHttpUrl(target, base) {
+  if (typeof target !== 'string' || !target)
+    return '';
+  try {
+    const parsed = base ? new URL(target, base) : new URL(target);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+  } catch {
+    return '';
+  }
+}
+
 async function fetchExternalData(data) {
   data.html = '';
+  const url = resolveHttpUrl(data.url);
+  if (!url)
+    return data;
   const options = {};
   if (data.options?.headers)
     options.headers = data.options.headers;
@@ -2315,7 +2356,7 @@ async function fetchExternalData(data) {
   if (data.options?.body)
     options.body = data.options.body;
   try {
-    const response = await fetch(data.url, options);
+    const response = await fetch(url, options);
     if (!response.ok)
       return data;
     const html = await response.text();
@@ -2339,15 +2380,18 @@ async function fetchExternalData(data) {
 async function fetchArticleSource(data) {
   data.html = '';
   try {
-    let url = data.url_src || data.url;
+    const url = resolveHttpUrl(data.url_src || data.url);
+    if (!url)
+      return data;
     let response = await fetch(url, {headers: data.headers});
     if (!response.ok) {
       data.blocked = true;
       return data;
     }
     let html = await response.text();
-    if (data.url.startsWith('https://archive.') && url.includes('/https')) {
-      const link = html.split('<div class="TEXT-BLOCK"')[1]?.split('</div>')[0].split('href="')[1]?.split('"')[0];
+    if (typeof data.url === 'string' && data.url.startsWith('https://archive.') && url.includes('/https')) {
+      const rawLink = html.split('<div class="TEXT-BLOCK"')[1]?.split('</div>')[0].split('href="')[1]?.split('"')[0];
+      const link = resolveHttpUrl(rawLink, url);
       if (!link)
         return data;
       data.url_src = link;

@@ -159,6 +159,8 @@ async function import_url_options(e, online) {
 // Import custom sites from file
 function import_options(e) {
   var files = e.target.files;
+  if (!files || !files.length)
+    return;
   var reader = new FileReader();
   reader.onload = _imp;
   reader.readAsText(files[0]);
@@ -264,33 +266,22 @@ function edit_options() {
 }
 
 // request permissions for custom sites (in list only)
-function request_permissions() {
+async function request_permissions() {
   if (!perm_origins?.length)
     return;
   var perm_custom = document.getElementById('perm-custom');
-  ext_api.permissions.request({
-    origins: perm_origins
-  }, function (granted) {
-    if (granted) {
-      perm_custom.innerText = 'YES';
-    } else {
-      perm_custom.innerText = 'NO';
-    }
-  });
+  const granted = await ext_api.permissions.request({origins: perm_origins}).catch(() => false);
+  perm_custom.innerText = granted ? 'YES' : 'NO';
 }
 
 // remove permissions for custom sites
-function remove_permissions() {
+async function remove_permissions() {
   if (!perm_origins?.length)
     return;
   var perm_custom = document.getElementById('perm-custom');
-  ext_api.permissions.remove({
-    origins: perm_origins
-  }, function (removed) {
-    if (removed) {
-      perm_custom.innerText = 'NO';
-    }
-  });
+  const removed = await ext_api.permissions.remove({origins: perm_origins}).catch(() => false);
+  if (removed)
+    perm_custom.innerText = 'NO';
 }
 
 var perm_origins;

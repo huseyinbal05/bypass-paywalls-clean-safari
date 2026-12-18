@@ -108,10 +108,12 @@ if [[ -z "${BPC_SIGNING_IDENTITY+x}" && "$mode" == "install" ]]; then
 
   if [[ ! -e "$launch_app" || -n "$installed_requirement" ]]; then
     dev_identities=()
-    development_identity_pattern='([0-9A-Fa-f]{40})[[:space:]]+"(Apple Development:[^"]+)"'
+    identity_pattern='([0-9A-Fa-f]{40})[[:space:]]+"([^"]+)"'
     while IFS= read -r line; do
-      if [[ "$line" =~ $development_identity_pattern ]]; then
-        dev_identities+=("${BASH_REMATCH[1]}")
+      if [[ "$line" =~ $identity_pattern ]]; then
+        if [[ "${BASH_REMATCH[2]}" == "Apple Development:"* ]]; then
+          dev_identities+=("${BASH_REMATCH[1]}")
+        fi
         if [[ -n "$installed_requirement" && "$installed_requirement" == *"certificate leaf[subject.CN] = \"${BASH_REMATCH[2]}\""* ]]; then
           signing_identity="${BASH_REMATCH[1]}"
           break
@@ -123,7 +125,7 @@ if [[ -z "${BPC_SIGNING_IDENTITY+x}" && "$mode" == "install" ]]; then
       signing_identity="${dev_identities[0]}"
     fi
     if [[ -n "$installed_requirement" && -z "$signing_identity" ]]; then
-      printf 'ERROR:The installed app is signed, but its Apple Development identity was not found in Keychain.\n' >&2
+      printf 'ERROR:The installed app is signed, but its signing identity was not found in Keychain.\n' >&2
       exit 1
     fi
   fi

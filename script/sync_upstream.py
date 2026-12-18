@@ -25,7 +25,7 @@ DEFAULT_UPSTREAM_ZIP_URL = (
 )
 CHROME_ONLY = {
     "README.md", "custom/manifest.json", "options/offscreen.html",
-    "options/offscreen.js", "updates.xml",
+    "options/offscreen.js", "options/toggleIcon.js", "updates.xml",
 }
 MAX_ZIP_ENTRIES = 2000
 MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
@@ -178,7 +178,7 @@ def three_way_merge_with_conflicts(current_bytes, base_bytes, incoming_bytes):
             ],
             capture_output=True,
         )
-        if result.returncode < 0:
+        if result.returncode < 0 or result.returncode >= 128:
             return None
         merged = result.stdout
         if use_crlf:

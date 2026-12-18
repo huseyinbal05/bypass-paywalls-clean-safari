@@ -21,7 +21,7 @@ async function applySafariRules(requestApi, rules, removeRuleIds) {
         throw error;
       unsupportedRequestHeaders.add(header);
       if (typeof writeSessionState === 'function')
-        writeSessionState({safariUnsupportedRequestHeaders: [...unsupportedRequestHeaders]});
+        await writeSessionState({safariUnsupportedRequestHeaders: [...unsupportedRequestHeaders]});
       console.info('Safari rejected the request header ' + header + '.');
     }
   }

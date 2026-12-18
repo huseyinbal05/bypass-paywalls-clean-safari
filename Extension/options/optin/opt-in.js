@@ -105,12 +105,14 @@ window.addEventListener("load", function () {
         setUpdateButtonsDisabled(true);
         updateStatus.textContent = '';
         try {
-            if (enabled && !await requestUpstreamAccess()) {
-                updateStatus.textContent = 'Allow access to gitflic.ru in Safari’s extension settings to check for updates.';
-                return;
-            }
+            const hasUpstreamAccess = enabled
+                ? await requestUpstreamAccess().catch(() => false)
+                : false;
             await ext_api.storage.local.set({optInUpdate: enabled});
             showUpdatePreference(enabled);
+            if (enabled && !hasUpstreamAccess) {
+                updateStatus.textContent = 'Safari update checks are enabled. Allow access to gitflic.ru in Safari’s extension settings to also check upstream releases.';
+            }
         } catch {
             updateStatus.textContent = 'Could not save the update preference.';
         } finally {

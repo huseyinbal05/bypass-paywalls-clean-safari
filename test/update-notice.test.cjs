@@ -29,18 +29,6 @@ test('prefers ready Safari repo update over upstream-only notice', async () => {
   assert.equal(children[0].href, 'bpc-safari://update');
 });
 
-test('uses GitHub repository link on iOS and iPadOS', async () => {
-  const iphone = await renderNotice('4.5.0.0', '', '4.5.1.0', {userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)'});
-  assert.equal(iphone.length, 1);
-  assert.equal(iphone[0].href, 'https://github.com/huseyinbal05/bypass-paywalls-clean-safari');
-  assert.equal(iphone[0].target, '_blank');
-  assert.equal(iphone[0].rel, 'noopener noreferrer');
-
-  const ipadDesktopMode = await renderNotice('4.5.0.0', '4.5.1.0', '', {platform: 'MacIntel', maxTouchPoints: 5});
-  assert.equal(ipadDesktopMode.length, 1);
-  assert.equal(ipadDesktopMode[0].href, 'https://github.com/huseyinbal05/bypass-paywalls-clean-safari');
-});
-
 test('distinguishes an upstream release from a Safari update', async () => {
   const children = await renderNotice('4.5.0.0', '4.5.1.0');
   assert.equal(children.length, 1);

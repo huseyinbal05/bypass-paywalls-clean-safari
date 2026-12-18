@@ -256,9 +256,9 @@ if [[ "$installed_signature" != *$'\n'Signature=adhoc$'\n'* && "$installed_signa
     exit 1
   fi
   signing_identity=""
-  development_identity_pattern='([0-9A-Fa-f]{40})[[:space:]]+"(Apple Development:[^"]+)"'
+  identity_pattern='([0-9A-Fa-f]{40})[[:space:]]+"([^"]+)"'
   while IFS= read -r line; do
-    if [[ "$line" =~ $development_identity_pattern ]]; then
+    if [[ "$line" =~ $identity_pattern ]]; then
       if [[ "$installed_requirement" == *"certificate leaf[subject.CN] = \"${BASH_REMATCH[2]}\""* ]]; then
         signing_identity="${BASH_REMATCH[1]}"
         break
@@ -266,7 +266,7 @@ if [[ "$installed_signature" != *$'\n'Signature=adhoc$'\n'* && "$installed_signa
     fi
   done < <(/usr/bin/security find-identity -v -p codesigning 2>/dev/null || true)
   if [[ -z "$signing_identity" ]]; then
-    printf 'ERROR:The installed app is signed, but its Apple Development identity was not found in Keychain.\n' >&2
+    printf 'ERROR:The installed app is signed, but its signing identity was not found in Keychain.\n' >&2
     exit 1
   fi
 fi

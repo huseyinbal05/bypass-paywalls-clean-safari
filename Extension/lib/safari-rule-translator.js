@@ -254,16 +254,28 @@ async function prepareSafariSessionRules(rules, requestApi, retainedRules) {
     requestApi.MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES ?? Infinity;
   const regexLimit = requestApi.MAX_NUMBER_OF_REGEX_RULES ?? Infinity;
   // Give direct matches priority over translated rules, and install all branches together.
-  const original = candidates.filter(candidate => candidate.conditions.length && !candidate.translated);
-  const directRegexCount = original.filter(candidate => candidate.conditions[0].regexFilter).length;
   const retainedRegexCount = retainedRules.filter(rule => rule.condition.regexFilter).length;
-  let available = Math.min(sessionLimit - retainedRules.length - original.length,
-    regexLimit - retainedRegexCount - directRegexCount);
+  let sessionRemaining = Math.max(0, sessionLimit - retainedRules.length);
+  let regexRemaining = Math.max(0, regexLimit - retainedRegexCount);
 
+  const selected = new Set();
+  for (const candidate of candidates) {
+    if (!candidate.conditions.length || candidate.translated)
+      continue;
+    const needsRegex = candidate.conditions[0].regexFilter ? 1 : 0;
+    if (1 > sessionRemaining || needsRegex > regexRemaining)
+      continue;
+    selected.add(candidate);
+    sessionRemaining -= 1;
+    regexRemaining -= needsRegex;
+  }
+
+  let available = Math.min(sessionRemaining, regexRemaining);
   const addRules = [];
   const skippedRules = [];
   const report = {translated: 0, unsupported: 0, quotaSkipped: 0};
-  for (const {rule, conditions, translated} of candidates) {
+  for (const candidate of candidates) {
+    const {rule, conditions, translated} = candidate;
     if (!conditions.length) {
       report.unsupported++;
       skippedRules.push({rule, reason: 'unsupportedFilter'});
@@ -277,6 +289,10 @@ async function prepareSafariSessionRules(rules, requestApi, retainedRules) {
       }
       available -= conditions.length;
       report.translated++;
+    } else if (!selected.has(candidate)) {
+      report.quotaSkipped++;
+      skippedRules.push({rule, reason: 'ruleLimit'});
+      continue;
     }
     // Each source ID owns a range so incremental updates can replace all its branches.
     const firstId = (rule.id - 1) * safariRegexBranchLimit + 1;

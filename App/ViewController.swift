@@ -80,6 +80,9 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         if view.window?.delegate === self {
             view.window?.delegate = nil
         }
+        if !isApplyingUpdate, let process = runningProcess, process.isRunning {
+            process.terminate()
+        }
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "controller")
     }
 
@@ -119,7 +122,10 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
 
         switch action {
         case "open-preferences":
-            guard !isBusy else { return }
+            guard !isApplyingUpdate else { return }
+            if let process = runningProcess, process.isRunning {
+                process.terminate()
+            }
             SFSafariApplication.showPreferencesForExtension(withIdentifier: extensionBundleIdentifier) { _ in
                 DispatchQueue.main.async {
                     NSApplication.shared.terminate(nil)

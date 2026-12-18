@@ -252,6 +252,22 @@ test('retains direct rules and skips whole expansions when the browser limit is 
   assert.equal(result.skippedRules[0].reason, 'ruleLimit');
 });
 
+test('caps direct rules when the session or regex limit is reached', async () => {
+  const api = {
+    ...requestApi(() => true),
+    MAX_NUMBER_OF_SESSION_RULES: 3,
+    MAX_NUMBER_OF_REGEX_RULES: 1
+  };
+  const urlRule = {id: 1, action: {type: 'block'}, condition: {urlFilter: '||example.test'}};
+  const regex1 = rule(2, '/paywall-a\\.js');
+  const regex2 = rule(3, '/paywall-b\\.js');
+  const result = await prepareSafariSessionRules([urlRule, regex1, regex2], api, []);
+  assert.deepEqual(Array.from(result.addRules, converted => safariSourceRuleId(converted.id)), [1, 2]);
+  assert.deepEqual(plain(result.report), {translated: 0, unsupported: 0, quotaSkipped: 1});
+  assert.equal(result.skippedRules[0].rule, regex2);
+  assert.equal(result.skippedRules[0].reason, 'ruleLimit');
+});
+
 test('drops only request headers Safari rejects and removes rules left with no headers', () => {
   const standard = {header: 'Accept-Language', operation: 'set', value: 'en-GB'};
   const custom = {header: 'X-Fixture-Header', operation: 'set', value: 'fixture'};

@@ -92,6 +92,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Extension script/upstream-baseline.json script/upstream-baseline.zip
           git commit -m "Sync upstream ${TO_VERSION} (needs conflict resolution)"
+          git fetch origin "$branch" 2>/dev/null || true
           git push --force-with-lease origin "$branch"
 
           title="Sync upstream ${TO_VERSION} (manual review)"
