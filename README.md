@@ -7,17 +7,12 @@
     <a href="#why-a-safari-extension">Why?</a> ·
     <a href="#supported-sites">Supported Sites</a> ·
     <a href="#installation">Install</a> ·
+    <a href="#custom-sites">Custom Sites</a> ·
     <a href="#updating">Updating</a> ·
     <a href="#about-this-port">About</a> ·
     <a href="#development">Development</a>
   </p>
 </div>
-
-<!-- Add your screenshot (e.g. at docs/screenshot.png) and uncomment:
-<p align="center">
-  <img src="docs/screenshot.png" alt="Bypass Paywalls Clean for Safari" width="760">
-</p>
--->
 
 ## Why a Safari Extension?
 
@@ -28,13 +23,14 @@ Userscripts and content-blocker filter lists can hide paywall overlays and block
 | Block paywall scripts & unhide DOM | ✓ | ✓ | ✓ |
 | Clear `HttpOnly` cookies & block inline scripts (`CSP`) | — | ✓ | ✓ |
 | Spoof `User-Agent` & `Referer` | — | ✓ | ✓ |
+| Custom site rules (headers, cookies, CSP) | — | ✓ | ✓ |
 | Non-standard headers (`X-Forwarded-For`, custom headers) | — | Dropped\* | ✓ |
 
 <sub>\* Standard Safari rejects certain non-standard request header names (<a href="https://bugs.webkit.org/show_bug.cgi?id=290922">WebKit bug 290922</a>).</sub>
 
 ## Supported Sites
 
-Major publications from the bundled catalog, grouped by what is needed to open them:
+Includes **440+ built-in site entries** ([Extension/sites.js](Extension/sites.js)), **360+ opt-in custom sites** ([Extension/custom/sites_custom.json](Extension/custom/sites_custom.json)), and generic blocking for common third-party paywall providers. Built-in highlights work out of the box and are grouped below by what is needed to open them:
 
 ### Safari Technology Preview
 *Uses `X-Forwarded-For` or custom request headers.*
@@ -76,7 +72,11 @@ Highlights include **Bloomberg**, **Reuters**, **CNN**, **Forbes**, **Fortune**,
 
 If you only read sites in this third tier and don’t want to install Xcode, a userscript + content blocker is enough.
 
-Plus 400+ other sites from upstream BPC — see [Extension/sites.js](Extension/sites.js) for the full catalog.
+### Custom & Unlisted Sites
+
+- **Opt-in custom catalog (+360 sites):** Highlights include *Aftenposten*, *404 Media*, *Air Mail*, *Ground News*, *Heatmap News*, *Physics Today*, *Physics World*, *Sports Business Journal*, *Boston Magazine*, *Aftonbladet*, and *Dagens Industri* — see [Extension/custom/sites_custom.json](Extension/custom/sites_custom.json). Enable via **Options → Custom → Import** and grant **All Websites** access in Safari.
+- **Generic paywall blocking:** Automatically blocks common third-party paywall scripts (*Piano / Tinypass*, *Zephr*, *Evolok*, *Pelcro*, *Poool*, *BlueConic*, etc.) across unlisted sites when **All Websites** is enabled.
+- **Your own rules:** Add custom JSON rules with header, cookie, or `CSP` overrides in **Options → Custom**.
 
 ## Installation
 
@@ -94,6 +94,20 @@ Requires **macOS 13+** and a free Apple **Personal Team** in Xcode so Safari kee
 
 > [!TIP]
 > If you have multiple signing certificates in Keychain, list them with `security find-identity -v -p codesigning` and pass `BPC_SIGNING_IDENTITY='<40-char hash>'` before `./script/build_and_run.sh --install`.
+
+## Custom Sites
+
+Bypass Paywalls Clean maintains a large upstream **custom sites** catalog with **350+ additional publications (440+ domains)** that aren’t enabled in the default list — and it’s updated frequently with new sites and fixes. Importing it takes a few seconds:
+
+1. Click the **Bypass Paywalls Clean** toolbar icon in Safari and open **Custom** *(or **Options → Custom sites**)*.
+2. Scroll to **Json file** and click **Import from online** to pull the latest upstream `sites_custom.json` from GitFlic *(grant website access to `gitflic.ru` when prompted)*.
+   - You can also use **Import from local** for the bundled offline copy ([Extension/custom/sites_custom.json](Extension/custom/sites_custom.json)), or **Import file** / the JSON editor for your own rules.
+3. Grant Safari website access so the newly added domains can run:
+   - Click **Request permissions** under **List of custom sites** to grant access to all imported custom & updated domains, **or**
+   - Open **Opt-in** → **custom sites opt-in → Enable** *(or set **All Websites** in **Safari → Settings → Extensions**)*.
+
+> [!NOTE]
+> Newly imported custom sites are enabled automatically in **Options**. When browsing, a **`+C`** badge means the site isn’t in your default list yet but can be unlocked by importing custom sites from online; **`C`** means it’s imported and just needs Safari website permission.
 
 ## Updating
 
