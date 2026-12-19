@@ -3011,6 +3011,11 @@ var defaultSites = {
     ],
     allow_cookies: 1
   },
+  "The Kitchn": {
+    domain: "thekitchn.com",
+    allow_cookies: 1,
+    cs_dompurify: 1
+  },
   "The Lamp Magazine": {
     domain: "thelampmagazine.com",
     allow_cookies: 1

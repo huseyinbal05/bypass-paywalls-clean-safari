@@ -786,6 +786,7 @@
     "*://*.thehindubusinessline.com/*",
     "*://*.theintercept.com/*",
     "*://*.thejuggernaut.com/*",
+    "*://*.thekitchn.com/*",
     "*://*.thelampmagazine.com/*",
     "*://*.thelawyer.com/*",
     "*://*.theleaflet.in/*",
@@ -960,5 +961,5 @@
     "*://codebeautify.org/*",
     "*://gitflic.ru/*"
   ],
-  "version": "4.5.1.6"
+  "version": "4.5.1.7"
 }

@@ -4,6 +4,7 @@ Updates (install zip/crx-file): https://gitflic.ru/project/magnolia1234/bpc_uplo
 
 Post-release
 Add The Economist
+Add The Kitchn
 Add ZeroHedge
 Remove Ad.nl Group
 Remove Bild.de
