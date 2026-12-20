@@ -14,11 +14,13 @@ Remove Inkl
 Remove LeCanardEnchaine.fr
 Remove LesEchos.fr
 Remove Nw.de
+Fix Ajc.com (bot)
 Fix AlternativesEconomiques.fr (css)
 Fix Australia News Corp (link-only)
 Fix AutoHebdo.fr (css)
 Fix CaravanMagazine.in (bot)
 Fix CharlieHebdo.fr (image-only)
+Fix Cox First Media (js)
 Fix Daily Herald (ld_json_url)
 Fix Inc.com (js & css)
 Fix NzHerald (css)

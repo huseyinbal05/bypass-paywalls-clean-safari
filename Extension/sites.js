@@ -578,7 +578,7 @@ var defaultSites = {
       "daytondailynews.com"
     ],
     allow_cookies: 1,
-    block_regex: /\.coxohio\.com\/prod\/ajc\/loader\.min\.js/
+    block_regex: /js\.pelcro\.com\//
   },
   "Crain Communications": {
     domain: "###_usa_craincomm",
@@ -2809,8 +2809,8 @@ var defaultSites = {
   "The Atlanta Journal-Constitution": {
     domain: "ajc.com",
     allow_cookies: 1,
-    block_regex: /(\.piano\.io\/xbuilder\/experience\/execute|\.cxense\.com\/)/,
-    useragent: "googlebot"
+    block_regex: /\.ajc\.com\/api\/tinypass\.min\.js/,
+    useragent: "facebookbot"
   },
   "The Atlantic": {
     domain: "theatlantic.com",

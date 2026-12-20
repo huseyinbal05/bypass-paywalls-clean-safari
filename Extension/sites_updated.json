@@ -6,17 +6,6 @@
     "cs_code": [{"cond": "div.paywall-fallback", "rm_attrib": "class"}, {"hide_elem": "div#paywall-fallback-message"}],
     "upd_version": "4.5.1.1"
   },
-  "Arena Holdings (ZA)": {
-    "domain": "###_za_arena",
-    "group": [
-      "businessday.co.za",
-      "timeslive.co.za"
-    ],
-    "allow_cookies": 1,
-    "block_js_inline": "\\.{domain}\\/",
-    "block_regex": "\\.arc-cdn\\.net\\/arc\\/subs\\/p\\.min\\.js",
-    "upd_version": "4.5.0.8"
-  },
   "Australia News Corp (removed)": {
     "domain": "###_au_news_corp",
     "group": [],
@@ -37,19 +26,6 @@
     "useragent": "googlebot",
     "upd_version": "4.5.1.5"
   },
-  "Foreign Policy": {
-    "domain": "foreignpolicy.com",
-    "allow_cookies": 1,
-    "block_regex": "(\\.foreignpolicy\\.com\\/xbuilder\\/experience\\/execute|\\.cxense\\.com\\/)",
-    "cs_dompurify": 1,
-    "upd_version": "4.5.0.8"
-  },
-  "Il Sole 24 Ore": {
-    "domain": "ilsole24ore.com",
-    "allow_cookies": 1,
-    "block_regex": "\\.qiota\\.com",
-    "upd_version": "4.5.0.8"
-  },
   "Inc.com": {
     "domain": "inc.com",
     "allow_cookies": 1,
@@ -57,13 +33,6 @@
     "cs_block": 1,
     "cs_code": "[{\"cond\": \"div.paywall\", \"rm_attrib\":\"class\"}, {\"cond\": \"div.article-container--locked\", \"rm_class\":\"h-[600px]\"}]",
     "upd_version": "4.5.1.6"
-  },
-  "iNews": {
-    "domain": "inews.co.uk",
-    "allow_cookies": 1,
-    "block_js_inline": "liveapp\\.inews\\.co\\.uk\\/.+\\/content\\.html",
-    "block_regex": "\\.inews\\.co\\.uk\\/api\\/tinypass\\.min\\.js",
-    "upd_version": "4.5.0.8"
   },
   "Postmedia Network": {
     "domain": "###_ca_postmedia",
@@ -85,6 +54,13 @@
     "cs_code": [{"hide_elem": "div#page~div"}],
     "upd_version": "4.5.1.2"
   },
+  "The Atlanta Journal-Constitution": {
+    "domain": "ajc.com",
+    "allow_cookies": 1,
+    "block_regex": "\\.ajc\\.com\\/api\\/tinypass\\.min\\.js",
+    "useragent": "facebookbot",
+    "upd_version2": "4.5.1.8"
+  },
   "The Economist": {
     "domain": "economist.com",
     "allow_cookies": 1,
@@ -100,25 +76,5 @@
     "block_regex": "(\\.dailyherald\\.com\\/(script|.+\\/loader-wp\\/static\\/loader\\.min)\\.js|\\.sophi\\.io\\/)",
     "ld_json_url": "div[data-type$='wall']|div.body-copy|1",
     "upd_version": "4.5.1.2"
-  },
-  "Tribune Publishing Company": {
-    "domain": "###_usa_tribune",
-    "group": [
-      "baltimoresun.com",
-      "capitalgazette.com",
-      "chicagotribune.com",
-      "courant.com",
-      "dailypress.com",
-      "mcall.com",
-      "nydailynews.com",
-      "orlandosentinel.com",
-      "pilotonline.com",
-      "sun-sentinel.com"
-    ],
-    "allow_cookies": 1,
-    "block_regex": "(\\.{domain}\\/(script|.+\\/loader-wp\\/static\\/loader\\.min)\\.js|\\.sophi\\.io\\/)",
-    "ld_json_url": "div.sspw-wrapper,div[data-type='paywall']|div.body-copy|1",
-    "cs_code": [{"cond": "html.modal-open", "rm_class": "modal-open"}, {"cond": "div#page[inert]", "rm_attrib": "inert"}, {"hide_elem": "div.connext-modal-backdrop"}],
-    "upd_version": "4.5.0.8"
   }
 }

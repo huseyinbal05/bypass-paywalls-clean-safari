@@ -1,6 +1,6 @@
 {
   "###_remove_sites": {
-    "cs_code": "businessinsider.de, economist.com, milesplit.com, postandcourier.com, thedailymash.co.uk, vol.at, zerohedge.com, group_eu_historienet, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.8.9",
+    "cs_code": "businessinsider.de, economist.com, milesplit.com, postandcourier.com, thedailymash.co.uk, vol.at, zerohedge.com, group_au_news_corp, group_eu_historienet, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.9.0",
     "domain": "###"
   },
   "21news.be": {
