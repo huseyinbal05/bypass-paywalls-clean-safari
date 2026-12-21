@@ -59,7 +59,7 @@
     "allow_cookies": 1,
     "block_regex": "\\.ajc\\.com\\/api\\/tinypass\\.min\\.js",
     "useragent": "facebookbot",
-    "upd_version2": "4.5.1.8"
+    "upd_version": "4.5.1.8"
   },
   "The Economist": {
     "domain": "economist.com",

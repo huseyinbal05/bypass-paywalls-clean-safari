@@ -1379,6 +1379,47 @@ else if (matchDomain('lerevenu.com')) {
   hideDOMStyle(ads);
 }
 
+else if (domain = matchDomain(['lesechos.fr', 'historia.fr'])) {
+  let paywall_sel = cs_param.paywall_sel || 'div#paywall-wrapper, div#registerWall';
+  let paywall = document.querySelector(paywall_sel);
+  if (paywall && dompurify_loaded) {
+    removeDOMElement(paywall);
+    let article_sel = cs_param.article_sel = 'div.typography-content';
+    let article = document.querySelector(article_sel);
+    if (article) {
+      let article_header_sel = 'div.article-layout-area-main > span';
+      let art_match = window.location.pathname.match(/-(\d+)$/);
+      if (art_match) {
+        let article_id = art_match[1];
+        let api_sub = matchDomain('investir.lesechos.fr') ? 'api-investir' : 'api';
+        let url_src = 'https://' + api_sub + '.' + domain + '/api/v1/articles/' + article_id;
+        fetch(url_src)
+        .then(response => {
+          if (response.ok) {
+            response.json().then(json => {
+              let data = getNestedKeys(json, 'stripes.0.mainContent.0.data');
+              if (data && data.id && (data.id === parseInt(article_id)) && data.description) {
+                article.innerHTML = '';
+                let parser = new DOMParser();
+                let doc = parser.parseFromString('<div>' + DOMPurify.sanitize(data.description, dompurify_options) + '</div>', 'text/html');
+                let article_new = doc.querySelector('div');
+                article_new.querySelectorAll('iframe[allow*="fullscreen"][allowfullscreen]').forEach(e => e.removeAttribute('allowfullscreen'));
+                article_new.querySelectorAll('img').forEach(e => e.style = 'width: 100%;');
+                article_new.querySelectorAll('div.encadre').forEach(e => e.style = 'margin: 20px 0px;');
+                article.appendChild(article_new);
+              } else
+                header_nofix(article_header_sel, '', 'BPC > no article content found');
+            })
+          }
+        })
+      }
+    }
+  }
+  let ads = 'div.dsgCNR';
+  hideDOMStyle(ads);
+}
+
+
 else if (matchDomain('lesinrocks.com')) {
   if (window.location.search.match(/(\?|&)amp/)) {
     let size_defined = document.querySelector('amp-script.i-amphtml-layout-size-defined');

@@ -3,6 +3,10 @@ Changelog Bypass Paywalls Clean - Chrome
 Updates (install zip/crx-file): https://gitflic.ru/project/magnolia1234/bpc_uploads (or check X/Nitter)
 
 Post-release
+Add Historia.fr
+Fix LesEchos.fr (investir)
+
+* v4.5.2.0 (2026-12-20)
 Add The Economist
 Add The Kitchn
 Add ZeroHedge
@@ -12,7 +16,6 @@ Remove Historia.fr
 Remove Hln.be
 Remove Inkl
 Remove LeCanardEnchaine.fr
-Remove LesEchos.fr
 Remove Nw.de
 Fix Ajc.com (bot)
 Fix AlternativesEconomiques.fr (css)
@@ -23,6 +26,7 @@ Fix CharlieHebdo.fr (image-only)
 Fix Cox First Media (js)
 Fix Daily Herald (ld_json_url)
 Fix Inc.com (js & css)
+Fix LesEchos.fr (ld_json_app)
 Fix NzHerald (css)
 Fix Postmedia Network (css - opinion)
 Fix Vol.at (ld_json_url)
