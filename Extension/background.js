@@ -1680,6 +1680,7 @@ function disableJavascriptInline() {
     }
   }
 
+<<<<<<< Safari (current)
 const earlySiteScriptId = 'early-site-script';
 const earlySiteScriptFile = 'contentScript_once_var.js';
 let earlyScriptMatches;
@@ -1739,6 +1740,33 @@ async function syncEarlySiteScript() {
         earlyScriptMatches = [];
       } catch (unregisterError) {
         console.warn('Could not clear the previous early Safari site script:', unregisterError);
+=======
+  var set_var_sites = ['journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr'].concat(grouped_sites['###_za_arena']);
+  function runOnTab_once_var(tab) {
+    let tabId = tab.id;
+    let url = tab.url;
+    let domain = matchUrlDomain(set_var_sites, url);
+    // load contentScript_once_var.js to set variables for site
+    if (domain && enabledSites.includes(domain)) {
+      if (ext_manifest_version === 2) {
+        ext_api.tabs.executeScript(tabId, {
+          file: 'contentScript_once_var.js',
+          runAt: 'document_start'
+        }, function (res) {
+          if (ext_api.runtime.lastError || res[0]) {
+            return;
+          }
+        });
+      } else if (ext_manifest_version === 3) {
+        ext_api.scripting.executeScript({
+          target: {
+            tabId: tabId
+          },
+          files: ["contentScript_once_var.js"],
+          injectImmediately: true,
+          world: "MAIN"
+        }).catch(err => false);
+>>>>>>> Upstream (incoming)
       }
     }
     earlyScriptMatches ??= [];
@@ -2501,7 +2529,7 @@ function getNestedKeys(obj, key) {
   let value = obj;
   for (let i = 0; i < keys.length; i++) {
     value = value[keys[i]];
-    if (value === undefined)
+    if (value === null)
       break;
   }
   return value;
