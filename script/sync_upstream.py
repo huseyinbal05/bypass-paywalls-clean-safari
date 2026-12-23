@@ -27,6 +27,9 @@ CHROME_ONLY = {
     "README.md", "custom/manifest.json", "options/offscreen.html",
     "options/offscreen.js", "options/toggleIcon.js", "updates.xml",
 }
+AUTO_IMPORT_NEW_PREFIXES = ("cs_local/", "custom/")
+CHROME_ONLY_MANIFEST_KEYS = {"incognito", "key", "minimum_chrome_version", "update_url"}
+CHROME_ONLY_PERMISSIONS = {"offscreen"}
 MAX_ZIP_ENTRIES = 2000
 MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 
@@ -149,6 +152,27 @@ def _normalize_lf(data):
     return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
 
 
+def _run_git_merge_file(cur_path, base_path, inc_path):
+    labels = [
+        "-L", "Safari (current)",
+        "-L", "Upstream (base)",
+        "-L", "Upstream (incoming)",
+        str(cur_path),
+        str(base_path),
+        str(inc_path),
+    ]
+    result = subprocess.run(
+        ["git", "merge-file", "-p", "--diff-algorithm=histogram", *labels],
+        capture_output=True,
+    )
+    if result.returncode == 129:
+        result = subprocess.run(
+            ["git", "merge-file", "-p", *labels],
+            capture_output=True,
+        )
+    return result
+
+
 def three_way_merge_with_conflicts(current_bytes, base_bytes, incoming_bytes):
     if any(b"\x00" in blob for blob in (current_bytes, base_bytes, incoming_bytes)):
         return None
@@ -161,23 +185,7 @@ def three_way_merge_with_conflicts(current_bytes, base_bytes, incoming_bytes):
         cur_path.write_bytes(_normalize_lf(current_bytes))
         base_path.write_bytes(_normalize_lf(base_bytes))
         inc_path.write_bytes(_normalize_lf(incoming_bytes))
-        result = subprocess.run(
-            [
-                "git",
-                "merge-file",
-                "-p",
-                "-L",
-                "Safari (current)",
-                "-L",
-                "Upstream (base)",
-                "-L",
-                "Upstream (incoming)",
-                str(cur_path),
-                str(base_path),
-                str(inc_path),
-            ],
-            capture_output=True,
-        )
+        result = _run_git_merge_file(cur_path, base_path, inc_path)
         if result.returncode < 0 or result.returncode >= 128:
             return None
         merged = result.stdout
@@ -200,6 +208,39 @@ def _is_unique_str_list(value):
         and all(isinstance(item, str) for item in value)
         and len(set(value)) == len(value)
     )
+
+
+def _normalize_upstream_manifest(manifest, current):
+    if not isinstance(manifest, dict) or not isinstance(current, dict):
+        return manifest
+    normalized = dict(manifest)
+    for key in CHROME_ONLY_MANIFEST_KEYS:
+        if key not in current:
+            normalized.pop(key, None)
+    if (
+        isinstance(current.get("background"), dict)
+        and "page" in current["background"]
+        and "service_worker" not in current["background"]
+        and isinstance(normalized.get("background"), dict)
+    ):
+        bg = dict(normalized["background"])
+        bg.pop("service_worker", None)
+        normalized["background"] = bg
+    if (
+        isinstance(current.get("options_ui"), dict)
+        and "open_in_tab" not in current["options_ui"]
+        and isinstance(normalized.get("options_ui"), dict)
+    ):
+        options_ui = dict(normalized["options_ui"])
+        options_ui.pop("open_in_tab", None)
+        normalized["options_ui"] = options_ui
+    if _is_unique_str_list(current.get("permissions")) and _is_unique_str_list(normalized.get("permissions")):
+        current_perms = set(current["permissions"])
+        normalized["permissions"] = [
+            perm for perm in normalized["permissions"]
+            if perm not in CHROME_ONLY_PERMISSIONS or perm in current_perms
+        ]
+    return normalized
 
 
 def merge_manifest(current_bytes, base_bytes, incoming_bytes):
@@ -232,7 +273,10 @@ def merge_manifest(current_bytes, base_bytes, incoming_bytes):
         raise ValueError("Conflicting manifest values")
 
     try:
-        merged = merge(*(json.loads(data) for data in (current_bytes, base_bytes, incoming_bytes)))
+        current, base, incoming = (json.loads(data) for data in (current_bytes, base_bytes, incoming_bytes))
+        base = _normalize_upstream_manifest(base, current)
+        incoming = _normalize_upstream_manifest(incoming, current)
+        merged = merge(current, base, incoming)
     except ValueError:
         return None
     return (json.dumps(merged, indent=2, ensure_ascii=False) + "\n").encode()
@@ -252,6 +296,8 @@ def plan_changes(previous, incoming, port):
         if current == new_data:
             continue
         if old_hash is not None and digest(current) == old_hash:
+            shared[name] = new_data
+        elif old_hash is None and current is None and new_data is not None and name.startswith(AUTO_IMPORT_NEW_PREFIXES):
             shared[name] = new_data
         else:
             review[name] = "new upstream file" if old_hash is None else "Safari differs from the upstream baseline"

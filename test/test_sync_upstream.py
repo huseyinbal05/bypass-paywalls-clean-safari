@@ -87,6 +87,58 @@ class UpstreamSyncTests(unittest.TestCase):
         upstream = b'{"name":"Bypass Paywalls Clean v2","permissions":[1,3]}'
         self.assertIsNone(sync.merge_manifest(safari, base, upstream))
 
+    def test_manifest_ignores_chrome_only_key_and_permission_changes(self):
+        base = json.dumps({
+            'background': {'service_worker': 'background.js'},
+            'incognito': 'split',
+            'key': 'old-key',
+            'minimum_chrome_version': '109',
+            'options_ui': {'open_in_tab': True, 'page': 'options/options.html'},
+            'permissions': ['cookies', 'storage', 'offscreen'],
+            'update_url': 'https://example.com/old.xml',
+            'version': '4.5.2.1',
+        }).encode()
+        safari = json.dumps({
+            'background': {'page': 'background.html', 'persistent': False},
+            'options_ui': {'page': 'options/options.html'},
+            'permissions': ['cookies', 'storage', 'unlimitedStorage'],
+            'version': '4.5.2.1',
+        }).encode()
+        upstream = json.dumps({
+            'background': {'service_worker': 'sw.js'},
+            'incognito': 'spanning',
+            'key': 'new-key',
+            'minimum_chrome_version': '120',
+            'options_ui': {'open_in_tab': False, 'page': 'options/options.html'},
+            'permissions': ['cookies', 'storage', 'offscreen'],
+            'update_url': 'https://example.com/new.xml',
+            'version': '4.5.2.2',
+        }).encode()
+        merged = json.loads(sync.merge_manifest(safari, base, upstream))
+        self.assertEqual(merged, {
+            'background': {'page': 'background.html', 'persistent': False},
+            'options_ui': {'page': 'options/options.html'},
+            'permissions': ['cookies', 'storage', 'unlimitedStorage'],
+            'version': '4.5.2.2',
+        })
+
+    def test_plan_changes_auto_imports_safe_new_directories_only(self):
+        previous = {'sites.js': sync.digest(b'sites')}
+        incoming = {
+            'sites.js': b'sites',
+            'cs_local/contentScript_sv.js': b'new regional script',
+            'custom/extra.json': b'{}',
+            'options/new_page.js': b'needs review',
+            'new_root.js': b'needs review',
+        }
+        port = {'sites.js': b'sites'}
+        shared, review = sync.plan_changes(previous, incoming, port)
+        self.assertEqual(set(shared.keys()), {'cs_local/contentScript_sv.js', 'custom/extra.json'})
+        self.assertEqual(review, {
+            'new_root.js': 'new upstream file',
+            'options/new_page.js': 'new upstream file',
+        })
+
     def test_update_metadata_matches_bash_extension_hash(self):
         meta = update_metadata.build_metadata(ROOT)
         self.assertEqual(set(meta.keys()), {'app_hash', 'extension_hash', 'version'})

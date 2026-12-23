@@ -1680,80 +1680,34 @@ function disableJavascriptInline() {
     }
   }
 
-const earlySiteScriptId = 'early-site-script';
-const earlySiteScriptFile = 'contentScript_once_var.js';
-let earlyScriptMatches;
-
-function getEarlySiteDomains() {
-  return ['journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr']
-    .concat(grouped_sites['###_za_arena'] || []);
-}
-
-async function syncEarlySiteScript() {
-  const earlySiteDomains = getEarlySiteDomains();
-  const domains = earlySiteDomains.filter(domain =>
-    enabledSites.includes(domain) && !matchDomain(excludedSites, domain));
-  const pattern = domain => '*://*.' + domain + '/*';
-  const matches = domains.map(pattern);
-  const excludeMatches = excludedSites.filter(domain => matchDomain(domains, domain)).map(pattern);
-  const scripting = ext_api.scripting;
-  try {
-    const registered = await scripting.getRegisteredContentScripts();
-    const staleIds = registered.map(script => script.id).filter(id => id !== earlySiteScriptId);
-    if (staleIds.length)
-      await scripting.unregisterContentScripts({ids: staleIds});
-    const current = registered.find(script => script.id === earlySiteScriptId);
-    earlyScriptMatches = current?.matches ?? [];
-    const scriptSpec = {
-      id: earlySiteScriptId,
-      matches,
-      js: [earlySiteScriptFile],
-      runAt: 'document_start',
-      world: 'MAIN',
-      persistAcrossSessions: true
-    };
-    if (excludeMatches.length)
-      scriptSpec.excludeMatches = excludeMatches;
-    if (current && !matches.length) {
-      await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
-    } else if (!current && matches.length) {
-      await scripting.registerContentScripts([scriptSpec]);
-    } else if (current && (current.matches.join() !== matches.join() ||
-                           (current.excludeMatches ?? []).join() !== excludeMatches.join())) {
-      if (!excludeMatches.length && current.excludeMatches?.length) {
-        await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
-        await scripting.registerContentScripts([scriptSpec]);
-      } else {
-        const update = excludeMatches.length
-          ? {id: earlySiteScriptId, matches, excludeMatches}
-          : {id: earlySiteScriptId, matches};
-        await scripting.updateContentScripts([update]);
+  var set_var_sites = ['journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr'].concat(grouped_sites['###_za_arena']);
+  function runOnTab_once_var(tab) {
+    let tabId = tab.id;
+    let url = tab.url;
+    let domain = matchUrlDomain(set_var_sites, url);
+    // load contentScript_once_var.js to set variables for site
+    if (domain && enabledSites.includes(domain)) {
+      if (ext_manifest_version === 2) {
+        ext_api.tabs.executeScript(tabId, {
+          file: 'contentScript_once_var.js',
+          runAt: 'document_start'
+        }, function (res) {
+          if (ext_api.runtime.lastError || res[0]) {
+            return;
+          }
+        });
+      } else if (ext_manifest_version === 3) {
+        ext_api.scripting.executeScript({
+          target: {
+            tabId: tabId
+          },
+          files: ["contentScript_once_var.js"],
+          injectImmediately: true,
+          world: "MAIN"
+        }).catch(err => false);
       }
     }
-    earlyScriptMatches = matches;
-  } catch (error) {
-    console.warn('Could not register the early Safari site script:', error);
-    if (earlyScriptMatches?.length) {
-      try {
-        await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
-        earlyScriptMatches = [];
-      } catch (unregisterError) {
-        console.warn('Could not clear the previous early Safari site script:', unregisterError);
-      }
-    }
-    earlyScriptMatches ??= [];
   }
-}
-
-function runEarlySiteScriptFallback(tab) {
-  const domain = matchUrlDomain(getEarlySiteDomains(), tab.url);
-  if (earlyScriptMatches && domain && enabledSites.includes(domain) && isSiteEnabled(tab) &&
-      !earlyScriptMatches.includes('*://*.' + domain + '/*')) {
-    ext_api.scripting.executeScript({
-      target: {tabId: tab.id}, files: [earlySiteScriptFile], world: 'MAIN'
-    }).catch(() => {});
-  }
-}
 
 var runOnTab_sites = [];
 ext_api.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
