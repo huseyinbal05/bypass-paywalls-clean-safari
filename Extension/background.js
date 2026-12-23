@@ -1685,7 +1685,7 @@ const earlySiteScriptFile = 'contentScript_once_var.js';
 let earlyScriptMatches;
 
 function getEarlySiteDomains() {
-  return ['automobilwoche.de', 'journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr']
+  return ['journaldemontreal.com', 'journaldequebec.com', 'lepoint.fr']
     .concat(grouped_sites['###_za_arena'] || []);
 }
 
@@ -2501,7 +2501,7 @@ function getNestedKeys(obj, key) {
   let value = obj;
   for (let i = 0; i < keys.length; i++) {
     value = value[keys[i]];
-    if (value === undefined)
+    if (value === null)
       break;
   }
   return value;
