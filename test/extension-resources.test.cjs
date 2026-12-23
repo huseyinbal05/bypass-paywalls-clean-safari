@@ -142,6 +142,55 @@ test('background.html initializes siteSettingsReady and installs session rules',
   await vm.runInContext('siteSettingsReady', context);
   assert.ok(context.enabledSites.length > 0, 'expected bundled sites to be enabled on startup');
   assert.ok(installedRules.length > 0, 'expected declarativeNetRequest session rules to be installed on startup');
+  assert.ok(Array.isArray(context.set_var_sites) && context.set_var_sites.length > 0,
+    'background.js must define non-empty set_var_sites for Safari early-site script helper');
+  const earlyDomains = vm.runInContext('getEarlySiteDomains()', context);
+  for (const domain of context.set_var_sites) {
+    assert.ok(earlyDomains.includes(domain), `getEarlySiteDomains() must include upstream set_var_sites entry ${domain}`);
+  }
   assert.equal(registeredScripts.length, 1, 'expected early site script to be registered');
   assert.equal(Object.hasOwn(registeredScripts[0], 'excludeMatches'), false, 'must omit empty excludeMatches for WebKit');
+});
+
+test('manifest.json only uses Safari-supported top-level keys and permissions', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(extRoot, 'manifest.json'), 'utf8'));
+  const allowedTopLevelKeys = new Set([
+    'action',
+    'background',
+    'content_security_policy',
+    'description',
+    'homepage_url',
+    'host_permissions',
+    'icons',
+    'manifest_version',
+    'name',
+    'optional_host_permissions',
+    'options_ui',
+    'permissions',
+    'short_name',
+    'version'
+  ]);
+  const unexpectedKeys = Object.keys(manifest).filter(key => !allowedTopLevelKeys.has(key));
+  assert.deepEqual(unexpectedKeys, [], `Unsupported manifest keys for Safari: ${unexpectedKeys.join(', ')}`);
+
+  assert.equal(manifest.background?.page, 'background.html');
+  assert.equal(Object.hasOwn(manifest.background ?? {}, 'service_worker'), false,
+    'Safari manifest must not declare background.service_worker');
+  assert.equal(Object.hasOwn(manifest.options_ui ?? {}, 'open_in_tab'), false,
+    'Safari manifest must not declare options_ui.open_in_tab');
+
+  const allowedPermissions = new Set([
+    'activeTab',
+    'cookies',
+    'declarativeNetRequestWithHostAccess',
+    'scripting',
+    'storage',
+    'unlimitedStorage'
+  ]);
+  const unexpectedPermissions = (manifest.permissions ?? []).filter(perm => !allowedPermissions.has(perm));
+  assert.deepEqual(
+    unexpectedPermissions,
+    [],
+    `Unsupported or unreviewed Safari permissions: ${unexpectedPermissions.join(', ')}`
+  );
 });

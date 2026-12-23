@@ -42,3 +42,81 @@ async function fetchSafariRepoVersion(fetchImpl = fetch) {
     return '';
   }
 }
+
+const earlySiteScriptId = 'early-site-script';
+const earlySiteScriptFile = 'contentScript_once_var.js';
+let earlyScriptMatches;
+
+function getEarlySiteDomains() {
+  const base = typeof set_var_sites !== 'undefined' && Array.isArray(set_var_sites) ? set_var_sites : [];
+  const arena = typeof grouped_sites !== 'undefined' && Array.isArray(grouped_sites['###_za_arena'])
+    ? grouped_sites['###_za_arena']
+    : [];
+  return Array.from(new Set(base.concat(arena)));
+}
+
+async function syncEarlySiteScript() {
+  const earlySiteDomains = getEarlySiteDomains();
+  const domains = earlySiteDomains.filter(domain =>
+    enabledSites.includes(domain) && !matchDomain(excludedSites, domain));
+  const pattern = domain => '*://*.' + domain + '/*';
+  const matches = domains.map(pattern);
+  const excludeMatches = excludedSites.filter(domain => matchDomain(domains, domain)).map(pattern);
+  const scripting = ext_api.scripting;
+  try {
+    const registered = await scripting.getRegisteredContentScripts();
+    const staleIds = registered.map(script => script.id).filter(id => id !== earlySiteScriptId);
+    if (staleIds.length)
+      await scripting.unregisterContentScripts({ids: staleIds});
+    const current = registered.find(script => script.id === earlySiteScriptId);
+    earlyScriptMatches = current?.matches ?? [];
+    const scriptSpec = {
+      id: earlySiteScriptId,
+      matches,
+      js: [earlySiteScriptFile],
+      runAt: 'document_start',
+      world: 'MAIN',
+      persistAcrossSessions: true
+    };
+    if (excludeMatches.length)
+      scriptSpec.excludeMatches = excludeMatches;
+    if (current && !matches.length) {
+      await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
+    } else if (!current && matches.length) {
+      await scripting.registerContentScripts([scriptSpec]);
+    } else if (current && (current.matches.join() !== matches.join() ||
+                           (current.excludeMatches ?? []).join() !== excludeMatches.join())) {
+      if (!excludeMatches.length && current.excludeMatches?.length) {
+        await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
+        await scripting.registerContentScripts([scriptSpec]);
+      } else {
+        const update = excludeMatches.length
+          ? {id: earlySiteScriptId, matches, excludeMatches}
+          : {id: earlySiteScriptId, matches};
+        await scripting.updateContentScripts([update]);
+      }
+    }
+    earlyScriptMatches = matches;
+  } catch (error) {
+    console.warn('Could not register the early Safari site script:', error);
+    if (earlyScriptMatches?.length) {
+      try {
+        await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
+        earlyScriptMatches = [];
+      } catch (unregisterError) {
+        console.warn('Could not clear the previous early Safari site script:', unregisterError);
+      }
+    }
+    earlyScriptMatches ??= [];
+  }
+}
+
+function runEarlySiteScriptFallback(tab) {
+  const domain = matchUrlDomain(getEarlySiteDomains(), tab.url);
+  if (earlyScriptMatches && domain && enabledSites.includes(domain) && isSiteEnabled(tab) &&
+      !earlyScriptMatches.includes('*://*.' + domain + '/*')) {
+    ext_api.scripting.executeScript({
+      target: {tabId: tab.id}, files: [earlySiteScriptFile], world: 'MAIN'
+    }).catch(() => {});
+  }
+}
