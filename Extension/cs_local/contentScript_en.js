@@ -95,7 +95,7 @@ else if (window.location.hostname.match(/^www\.thelocal\.(at|ch|com|de|dk|es|fr|
   hideDOMStyle(ads);
 }
 
-else if (window.location.hostname.match(/\.(uk|com|net)$/) && (matchDomain(uk_reach_domains) || document.querySelector('footer a[href="https://jobs.reachplc.com/jobs"]'))) {
+else if (window.location.hostname.match(/\.(uk|ie|com|net)$/) && (matchDomain(uk_reach_domains) || document.querySelector('footer a[href="https://jobs.reachplc.com/jobs"]'))) {
   let ads = document.querySelectorAll("div#superbanner, div.ad-wrapper, div[id^='div-gpt-ad-'], div.gpt");
   removeDOMElement(...ads);
   hideDOMStyle("div.taboola-above-article, div[id^='mantis-recommender-'], div#ovp-primis, div[data-testid^='commercial-'], div[data-tmdatatrack-type='commercial'], div[class*='_commercial_'], div[data-tmdatatrack='non-content-unit'], div#tbl-next-up, div#dd-placeholder:empty, div#pp-prompt");
@@ -716,7 +716,7 @@ else if (matchDomain('economist.com')) {
       removeDOMElement(paywall);
       let article = document.querySelector('main p[data-component="paragraph"]');
       if (article) {
-        if (!window.location.pathname.match(/\/(podcasts|the-world-in-brief)\//)) {
+        if (!window.location.pathname.includes('/the-world-in-brief/')) {
           let url = window.location.href;
           article.before(externalLink(['freedium-mirror.cfd'], 'https://{domain}/{url}', url, 'BPC > Try for full article text:'));
         } else
@@ -3442,6 +3442,7 @@ else if (matchDomain('nationalgeographic.com')) {
 }
 
 else if (matchDomain('nationalreview.com')) {
+  header_nofix('div.article-body', 'div.bg-bg-promo-offer-default');
   let banners = 'div#bc-root, div[data-testid="collapsible-ribbon-promo-banner"]';
   let ads = 'amp-ad, .ad-unit, .ad-skeleton, amp-connatix-player, div[class*="-connatix-"], div[data-testid="ad-placeholder"]';
   hideDOMStyle(banners + ', ' + ads);

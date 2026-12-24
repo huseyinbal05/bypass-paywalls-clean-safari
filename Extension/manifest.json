@@ -290,7 +290,6 @@
     "*://*.financialexpress.com/*",
     "*://*.financialpost.com/*",
     "*://*.firstthings.com/*",
-    "*://*.flair.nl/*",
     "*://*.flugrevue.de/*",
     "*://*.fmrmagazine.com/*",
     "*://*.fnlondon.com/*",
@@ -480,7 +479,6 @@
     "*://*.letelegramme.fr/*",
     "*://*.letemps.ch/*",
     "*://*.levante-emv.com/*",
-    "*://*.libelle.nl/*",
     "*://*.liberation-champagne.fr/*",
     "*://*.liberation.fr/*",
     "*://*.lindependant.fr/*",
@@ -504,7 +502,6 @@
     "*://*.manager-magazin.de/*",
     "*://*.manoramaonline.com/*",
     "*://*.marca.com/*",
-    "*://*.margriet.nl/*",
     "*://*.marketwatch.com/*",
     "*://*.masslive.com/*",
     "*://*.maz-online.de/*",
@@ -962,5 +959,5 @@
     "*://codebeautify.org/*",
     "*://gitflic.ru/*"
   ],
-  "version": "4.5.2.2"
+  "version": "4.5.2.3"
 }

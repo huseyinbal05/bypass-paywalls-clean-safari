@@ -1,6 +1,6 @@
 {
   "###_remove_sites": {
-    "cs_code": "businessinsider.de, economist.com, milesplit.com, postandcourier.com, thedailymash.co.uk, vol.at, zerohedge.com, group_au_news_corp, group_eu_historienet, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.9.0",
+    "cs_code": "businessinsider.de, economist.com, milesplit.com, postandcourier.com, solicitorsjournal.com, thedailymash.co.uk, vol.at, zerohedge.com, group_au_news_corp, group_eu_historienet, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.9.1",
     "domain": "###"
   },
   "21news.be": {
@@ -994,6 +994,11 @@
     "cs_code": "[{\"cond\":\"section.regwall\", \"rm_elem\":1}, {\"cond\":\"article.doc--regwall\", \"rm_class\":\"doc--regwall\"}]",
     "domain": "kommersant.ru"
   },
+  "Kompas.com": {
+    "allow_cookies": 1,
+    "cs_code": "[{\"cond\":\"div.paywallArsip\", \"rm_elem\":1}, {\"hide_elem\":\"div[class*='kcm__'],div.ads-partner-wrap\"}]",
+    "domain": "kompas.com"
+  },
   "Kristeligt-dagblad.dk": {
     "allow_cookies": 1,
     "domain": "kristeligt-dagblad.dk",
@@ -1485,6 +1490,7 @@
   "Racketmn.com": {
     "allow_cookies": 1,
     "block_regex": "\\/racketmn\\.com\\/_next\\/.+\\/%5BsiteSlug.+\\.js",
+    "cs_code": "[{\"hide_elem\":\"div[class^='AdUnit_wrapper_']\"}]",
     "domain": "racketmn.com"
   },
   "Racquetmag.com": {
@@ -1586,11 +1592,6 @@
     "allow_cookies": 1,
     "cs_code": "[{\"cond\":\"div.paywall-box\", \"rm_elem\":1, \"elems\":[{\"cond\":\"div.paywall\", \"rm_attrib\":\"style\"}, {\"cond\":\"div.paywall-blurred\", \"rm_attrib\":\"class\"}]}]",
     "domain": "solarserver.de"
-  },
-  "Solicitorsjournal.com": {
-    "allow_cookies": 1,
-    "block_regex": "\\.solicitorsjournal\\.com\\/_next\\/static\\/chunks\\/\\d..+\\.js/",
-    "domain": "solicitorsjournal.com"
   },
   "Southernstar.ie": {
     "allow_cookies": 1,
