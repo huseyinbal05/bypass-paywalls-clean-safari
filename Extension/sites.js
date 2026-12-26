@@ -1700,7 +1700,7 @@ var defaultSites = {
   "L'Équipe.fr": {
     domain: "lequipe.fr",
     allow_cookies: 1,
-    block_regex: /(\.poool\.fr\/|\.lequipe\.fr\/assets\/js\/.*[wW]all.+\.js)/,
+    block_regex: /\.lequipe\.fr\/assets\/js\/ArticlePremiumBody-.+\.js/,
     cs_dompurify: 1
   },
   "L'Oeil de la Photographie": {
@@ -1796,6 +1796,7 @@ var defaultSites = {
   "Le Figaro (no video)": {
     domain: "lefigaro.fr",
     allow_cookies: 1,
+    block_js_inline: /\.lefigaro\.fr\/fig-data\//,
     cs_dompurify: 1
   },
   "Le Grand Continent": {

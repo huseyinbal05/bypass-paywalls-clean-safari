@@ -1116,6 +1116,12 @@ else if (matchDomain('lefigaro.fr')) {
         }
       }
     }
+  } else if (window.location.pathname.startsWith('/fig-data/')) {
+    let fig_data_paywall = document.querySelector('aside#fig-premium-paywall');
+    removeDOMElement(fig_data_paywall);
+    let fig_data_nofix = document.querySelector('div#premium_paywall');
+    if (fig_data_nofix)
+      header_nofix('div#chapo', '', 'BPC > no fix (use reader mode for text)');
   }
   let ads = 'div.fig-ad-content';
   hideDOMStyle(ads);

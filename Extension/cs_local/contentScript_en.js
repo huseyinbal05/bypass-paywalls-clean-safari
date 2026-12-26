@@ -714,9 +714,9 @@ else if (matchDomain('economist.com')) {
     let paywall = document.querySelector('div#tp-regwall');
     if (paywall) {
       removeDOMElement(paywall);
-      let article = document.querySelector('main p[data-component="paragraph"]');
+      let article = document.querySelector('main p[data-component="paragraph"]') || document.querySelector('main > div:nth-child(2) p');
       if (article) {
-        if (!window.location.pathname.includes('/the-world-in-brief/')) {
+        if (!window.location.pathname.startsWith('/the-world-in-brief/')) {
           let url = window.location.href;
           article.before(externalLink(['freedium-mirror.cfd'], 'https://{domain}/{url}', url, 'BPC > Try for full article text:'));
         } else
