@@ -178,7 +178,7 @@ function add_options() {
   
   for (let elem of inputEls) {
     if (elem.dataset.key === 'title') {
-      var title = capitalize(elem.value);
+      var title = capitalize(elem.value.trim());
       if (!title)
         break;
       sites_custom[title] = {};
@@ -195,11 +195,14 @@ function add_options() {
   }
   
   if (title && sites_custom[title]['domain']) {
-    sites_custom[title]['domain'] = sites_custom[title]['domain'].replace(/(http(s)?:\/\/|\/$)/g, '').replace(/^(www|amp(html)?|m|wap)(\d)?\./, '').toLowerCase();
-    
-    ext_api.storage.local.get({sites_custom: {}}).then(({sites_custom: saved}) =>
-      applyCustomSettings({...saved, ...sites_custom}, 'status_add', 'Site added.', renderOptions));
+    sites_custom[title]['domain'] = sites_custom[title]['domain'].trim().replace(/(http(s)?:\/\/|\/$)/g, '').replace(/^(www|amp(html)?|m|wap)(\d)?\./, '').toLowerCase();
   }
+  if (!title || !sites_custom[title]?.domain) {
+    document.getElementById('status_add').textContent = 'Enter both a site title and domain to add a custom site.';
+    return;
+  }
+  ext_api.storage.local.get({sites_custom: {}}).then(({sites_custom: saved}) =>
+    applyCustomSettings({...saved, ...sites_custom}, 'status_add', 'Site added.', renderOptions));
 }
 
 async function delete_options() {
@@ -247,7 +250,7 @@ function edit_options() {
     document.querySelector('input[data-key="block_js_ext"]').checked = (edit_site.block_js_ext > 0);
     document.querySelector('input[data-key="block_js_inline"]').value = edit_site.block_js_inline || '';
     document.querySelector('input[data-key="block_regex"]').value = edit_site.block_regex || '';
-    document.querySelector('input[data-key="block_regex_ignore_default"]').checked = (edit_site.block_regex_ignore_default > 0 || edit_site.block_regex_ignore_default > 0);
+    document.querySelector('input[data-key="block_regex_ignore_default"]').checked = (edit_site.block_regex_ignore_default > 0);
     document.querySelector('input[data-key="block_host_perm_add"]').value = edit_site.block_host_perm_add || '';
     document.querySelector('input[data-key="amp_unhide"]').checked = (edit_site.amp_unhide > 0);
     document.querySelector('input[data-key="amp_redirect"]').value = edit_site.amp_redirect || '';

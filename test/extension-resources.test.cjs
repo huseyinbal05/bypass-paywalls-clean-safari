@@ -65,6 +65,23 @@ test('background.html loads Safari helpers before background.js', () => {
   }
 });
 
+test('options.html and options_custom.html load safari-site-settings.js after sites.js', () => {
+  for (const [htmlRel, pageScript] of [
+    ['options/options.html', 'options.js'],
+    ['options/options_custom.html', 'options_custom.js']
+  ]) {
+    const scripts = extractScriptSources(path.join(extRoot, htmlRel));
+    const sitesIdx = scripts.indexOf('../sites.js');
+    const settingsIdx = scripts.indexOf('../lib/safari-site-settings.js');
+    const pageIdx = scripts.indexOf(pageScript);
+    assert.notEqual(sitesIdx, -1, `${htmlRel} must load ../sites.js`);
+    assert.notEqual(settingsIdx, -1, `${htmlRel} must load ../lib/safari-site-settings.js`);
+    assert.notEqual(pageIdx, -1, `${htmlRel} must load ${pageScript}`);
+    assert.ok(sitesIdx < settingsIdx && settingsIdx < pageIdx,
+      `${htmlRel} must load safari-site-settings.js after sites.js and before ${pageScript}`);
+  }
+});
+
 test('background.html initializes siteSettingsReady and installs session rules', async () => {
   const scripts = extractScriptSources(path.join(extRoot, 'background.html'));
   const manifest = JSON.parse(fs.readFileSync(path.join(extRoot, 'manifest.json'), 'utf8'));
