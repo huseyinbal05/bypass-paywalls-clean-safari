@@ -7,14 +7,22 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --install)
       if [[ "$mode" != "run" ]]; then
-        printf 'Usage: %s [--install]\n' "$0" >&2
+        printf 'Usage: %s [--install | --build-only]\n' "$0" >&2
         exit 2
       fi
       mode="install"
       shift
       ;;
+    --build-only)
+      if [[ "$mode" != "run" ]]; then
+        printf 'Usage: %s [--install | --build-only]\n' "$0" >&2
+        exit 2
+      fi
+      mode="build-only"
+      shift
+      ;;
     *)
-      printf 'Usage: %s [--install]\n' "$0" >&2
+      printf 'Usage: %s [--install | --build-only]\n' "$0" >&2
       exit 2
       ;;
   esac
@@ -106,28 +114,26 @@ if [[ -z "${BPC_SIGNING_IDENTITY+x}" && "$mode" == "install" ]]; then
     fi
   fi
 
-  if [[ ! -e "$launch_app" || -n "$installed_requirement" ]]; then
-    dev_identities=()
-    identity_pattern='([0-9A-Fa-f]{40})[[:space:]]+"([^"]+)"'
-    while IFS= read -r line; do
-      if [[ "$line" =~ $identity_pattern ]]; then
-        if [[ "${BASH_REMATCH[2]}" == "Apple Development:"* ]]; then
-          dev_identities+=("${BASH_REMATCH[1]}")
-        fi
-        if [[ -n "$installed_requirement" && "$installed_requirement" == *"certificate leaf[subject.CN] = \"${BASH_REMATCH[2]}\""* ]]; then
-          signing_identity="${BASH_REMATCH[1]}"
-          break
-        fi
+  dev_identities=()
+  identity_pattern='([0-9A-Fa-f]{40})[[:space:]]+"([^"]+)"'
+  while IFS= read -r line; do
+    if [[ "$line" =~ $identity_pattern ]]; then
+      if [[ "${BASH_REMATCH[2]}" == "Apple Development:"* ]]; then
+        dev_identities+=("${BASH_REMATCH[1]}")
       fi
-    done < <(/usr/bin/security find-identity -v -p codesigning 2>/dev/null || true)
+      if [[ -n "$installed_requirement" && "$installed_requirement" == *"certificate leaf[subject.CN] = \"${BASH_REMATCH[2]}\""* ]]; then
+        signing_identity="${BASH_REMATCH[1]}"
+        break
+      fi
+    fi
+  done < <(/usr/bin/security find-identity -v -p codesigning 2>/dev/null || true)
 
-    if [[ -z "$installed_requirement" && -z "$signing_identity" && ${#dev_identities[@]} -eq 1 ]]; then
-      signing_identity="${dev_identities[0]}"
-    fi
-    if [[ -n "$installed_requirement" && -z "$signing_identity" ]]; then
-      printf 'ERROR:The installed app is signed, but its signing identity was not found in Keychain.\n' >&2
-      exit 1
-    fi
+  if [[ -z "$installed_requirement" && -z "$signing_identity" && ${#dev_identities[@]} -eq 1 ]]; then
+    signing_identity="${dev_identities[0]}"
+  fi
+  if [[ -n "$installed_requirement" && -z "$signing_identity" ]]; then
+    printf 'ERROR:The installed app is signed, but its signing identity was not found in Keychain.\n' >&2
+    exit 1
   fi
 fi
 
@@ -221,6 +227,11 @@ if [[ -n "$installed_requirement" ]]; then
     printf 'ERROR:The new build’s signature does not match the installed app and extension.\n' >&2
     exit 1
   fi
+fi
+
+if [[ "$mode" == "build-only" ]]; then
+  printf 'Built and verified %s (%s, build %s)\n' "$app_name.app" "$marketing_version" "$build_version"
+  exit 0
 fi
 
 if [[ "$mode" == "run" ]]; then
