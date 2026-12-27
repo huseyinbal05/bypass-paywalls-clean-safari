@@ -34,19 +34,58 @@ bundle_id="org.bpc.safari.Bypass-Paywalls-Clean-for-Safari"
 launch_dir="/Applications"
 launch_app="$launch_dir/$app_name.app"
 extension_path="Contents/PlugIns/$app_name Extension.appex"
-scratch="$(mktemp -d "${TMPDIR:-/tmp}/bpc-app-update.XXXXXXXX")"
+scratch="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/bpc-app-update.XXXXXXXX")"
 staging_dir=""
 staged_app=""
 previous_app=""
+install_lock_dir=""
+
+acquire_install_lock() {
+  local lock_dir="${1:-$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)bpc-safari-install.lock.d}"
+  local pid_file="$lock_dir/pid"
+  local existing_pid=""
+  if /bin/mkdir "$lock_dir" 2>/dev/null; then
+    printf '%s\n' "$$" > "$pid_file"
+    install_lock_dir="$lock_dir"
+    return 0
+  fi
+  if [[ ! -f "$pid_file" ]]; then
+    /bin/sleep 0.2
+  fi
+  if [[ -f "$pid_file" ]]; then
+    existing_pid="$(/bin/cat "$pid_file" 2>/dev/null || true)"
+  fi
+  if [[ -z "$existing_pid" ]] || ! [[ "$existing_pid" =~ ^[0-9]+$ ]] || ! kill -0 "$existing_pid" 2>/dev/null; then
+    /bin/rm -rf "$lock_dir" 2>/dev/null || true
+    if /bin/mkdir "$lock_dir" 2>/dev/null; then
+      printf '%s\n' "$$" > "$pid_file"
+      install_lock_dir="$lock_dir"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+release_install_lock() {
+  if [[ -n "$install_lock_dir" && -d "$install_lock_dir" ]]; then
+    /bin/rm -rf "$install_lock_dir" 2>/dev/null || true
+    install_lock_dir=""
+  fi
+}
 
 cleanup() {
-  rm -rf "$scratch"
+  /bin/rm -rf "$scratch"
   if [[ -n "$staging_dir" ]]; then
     if [[ -n "$previous_app" && -e "$previous_app" && ! -e "$launch_app" ]]; then
-      mv "$previous_app" "$launch_app" || true
+      if ! /bin/mv "$previous_app" "$launch_app"; then
+        printf 'ERROR:The previous app is still available at %s\n' "$previous_app" >&2
+        release_install_lock
+        return
+      fi
     fi
-    rm -rf "$staging_dir"
+    /bin/rm -rf "$staging_dir"
   fi
+  release_install_lock
 }
 trap cleanup EXIT
 
@@ -135,7 +174,7 @@ emit_check_result() {
 metadata_url='https://raw.githubusercontent.com/huseyinbal05/bypass-paywalls-clean-safari/main/update-metadata.json'
 if [[ "$mode" == "check" ]]; then
   metadata_file="$scratch/update-metadata.json"
-  if /usr/bin/curl -fsSL --max-time 15 -o "$metadata_file" "$metadata_url" 2>/dev/null; then
+  if /usr/bin/curl -fsSL --proto '=https' --tlsv1.2 --max-time 15 -o "$metadata_file" "$metadata_url" 2>/dev/null; then
     meta_version="$(/usr/bin/plutil -extract version raw "$metadata_file" 2>/dev/null || true)"
     meta_ext_hash="$(/usr/bin/plutil -extract extension_hash raw "$metadata_file" 2>/dev/null || true)"
     meta_app_hash="$(/usr/bin/plutil -extract app_hash raw "$metadata_file" 2>/dev/null || true)"
@@ -170,8 +209,9 @@ esac
 
 printf 'STATUS:Fetching latest extension files from GitHub…\n'
 if ! /usr/bin/git -c core.hooksPath=/dev/null -c init.templateDir= \
+    -c core.fsmonitor=false -c core.symlinks=false \
     -c protocol.allow=never -c protocol.https.allow=always -c protocol.ssh.allow=always \
-    -c "http.$repository.sslVerify=true" \
+    -c http.sslVerify=true \
     clone --quiet --depth 1 --single-branch --branch main --no-tags --no-checkout -- \
     "$repository" "$scratch/source"; then
   printf 'ERROR:Could not fetch updates from GitHub. Check your connection and Git credentials (HTTPS or SSH).\n' >&2
@@ -210,9 +250,11 @@ fi
 
 if [[ "$mode" == "check" ]]; then
   remote_app_hash=""
-  if /usr/bin/git -C "$scratch/source" archive HEAD App script/update_from_source.sh 2>/dev/null | /usr/bin/tar -xf - -C "$scratch" 2>/dev/null; then
-    if [[ -d "$scratch/App" && -f "$scratch/script/update_from_source.sh" ]]; then
-      remote_app_hash="$(compute_app_hash "$scratch")"
+  if ! /usr/bin/git -C "$scratch/source" ls-tree -r HEAD -- App script/update_from_source.sh 2>/dev/null | /usr/bin/grep -E '^(120000|160000) ' >/dev/null; then
+    if /usr/bin/git -C "$scratch/source" archive HEAD App script/update_from_source.sh 2>/dev/null | /usr/bin/tar -xf - -C "$scratch" 2>/dev/null; then
+      if [[ -d "$scratch/App" && -f "$scratch/script/update_from_source.sh" ]]; then
+        remote_app_hash="$(compute_app_hash "$scratch")"
+      fi
     fi
   fi
   emit_check_result "$remote_version" "$remote_hash" "$remote_app_hash"
@@ -228,9 +270,13 @@ if [[ ! -w "$launch_dir" ]]; then
   exit 1
 fi
 
-exec 9>"$(getconf DARWIN_USER_TEMP_DIR)bpc-safari-install.lock"
-if ! /usr/bin/lockf -s -t 0 9; then
+if ! acquire_install_lock; then
   printf 'ERROR:Another Safari extension installation is in progress.\n' >&2
+  exit 1
+fi
+
+if [[ -z "$wait_pid" ]] && ! /usr/bin/codesign --verify --deep --strict "$launch_app" >/dev/null 2>&1; then
+  printf 'ERROR:The installed app signature is invalid. Reinstall from your source checkout.\n' >&2
   exit 1
 fi
 
@@ -249,22 +295,38 @@ fi
 installed_signature="$(/usr/bin/codesign -dvv "$launch_app" 2>&1 || true)"
 installed_requirement=""
 signing_identity="-"
-if [[ "$installed_signature" != *$'\n'Signature=adhoc$'\n'* && "$installed_signature" != *"code object is not signed at all"* ]]; then
+if [[ "$installed_signature" != *"code object is not signed at all"* ]] &&
+    ! printf '%s\n' "$installed_signature" | /usr/bin/grep -qx 'Signature=adhoc'; then
   installed_requirement="$(/usr/bin/codesign -d -r- "$launch_app" 2>&1 | /usr/bin/sed -n 's/^designated => //p' || true)"
   if [[ -z "$installed_requirement" ]]; then
     printf 'ERROR:Could not read the installed app’s signing requirement.\n' >&2
     exit 1
   fi
+  installed_cert_sha1=""
+  /usr/bin/codesign -d --extract-certificates="$scratch/installed-cert-" "$launch_app" >/dev/null 2>&1 || true
+  if [[ -f "$scratch/installed-cert-0" ]]; then
+    installed_cert_sha1="$(/usr/bin/shasum -a 1 "$scratch/installed-cert-0" 2>/dev/null | /usr/bin/awk '{print $1}' | /usr/bin/tr '[:lower:]' '[:upper:]' || true)"
+  fi
+
   signing_identity=""
+  cn_match=""
   identity_pattern='([0-9A-Fa-f]{40})[[:space:]]+"([^"]+)"'
   while IFS= read -r line; do
     if [[ "$line" =~ $identity_pattern ]]; then
-      if [[ "$installed_requirement" == *"certificate leaf[subject.CN] = \"${BASH_REMATCH[2]}\""* ]]; then
-        signing_identity="${BASH_REMATCH[1]}"
+      candidate_hash="$(printf '%s' "${BASH_REMATCH[1]}" | /usr/bin/tr '[:lower:]' '[:upper:]')"
+      candidate_name="${BASH_REMATCH[2]}"
+      if [[ -n "$installed_cert_sha1" && "$candidate_hash" == "$installed_cert_sha1" ]]; then
+        signing_identity="$candidate_hash"
         break
+      fi
+      if [[ -z "$cn_match" && "$installed_requirement" == *"certificate leaf[subject.CN] = \"$candidate_name\""* ]]; then
+        cn_match="$candidate_hash"
       fi
     fi
   done < <(/usr/bin/security find-identity -v -p codesigning 2>/dev/null || true)
+  if [[ -z "$signing_identity" && -z "$installed_cert_sha1" && -n "$cn_match" ]]; then
+    signing_identity="$cn_match"
+  fi
   if [[ -z "$signing_identity" ]]; then
     printf 'ERROR:The installed app is signed, but its signing identity was not found in Keychain.\n' >&2
     exit 1
@@ -280,15 +342,15 @@ if [[ -f "$launch_app/Contents/Info.plist" ]]; then
 fi
 
 printf 'STATUS:Updating extension files (%s, build %s)…\n' "$remote_version" "$build_version"
-staging_dir="$(mktemp -d "$launch_dir/.bpc-safari.XXXXXXXX")"
+staging_dir="$(/usr/bin/mktemp -d "$launch_dir/.bpc-safari.XXXXXXXX")"
 staged_app="$staging_dir/$app_name.app"
 previous_app="$staging_dir/previous.app"
 
 /usr/bin/ditto "$launch_app" "$staged_app"
 
 ext_resources="$staged_app/$extension_path/Contents/Resources"
-rm -rf "$ext_resources"
-mkdir -p "$ext_resources"
+/bin/rm -rf "$ext_resources"
+/bin/mkdir -p "$ext_resources"
 /usr/bin/ditto "$scratch/Extension" "$ext_resources"
 
 for plist in "$staged_app/Contents/Info.plist" "$staged_app/$extension_path/Contents/Info.plist"; do
@@ -328,6 +390,7 @@ fi
 
 if [[ -n "$wait_pid" ]]; then
   printf 'STATUS:Installing update and relaunching…\n'
+  swap_log="$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)bpc-safari-update.log"
   trap - EXIT
   /usr/bin/nohup /bin/bash -c '
     wait_pid="$1"
@@ -336,50 +399,75 @@ if [[ -n "$wait_pid" ]]; then
     previous_app="$4"
     staging_dir="$5"
     scratch="$6"
+    lock_dir="$7"
+    swap_log="$8"
 
-    for _ in $(seq 1 50); do
+    if [[ -n "$lock_dir" && -d "$lock_dir" ]]; then
+      printf "%s\n" "$$" > "$lock_dir/pid" 2>/dev/null || true
+    fi
+
+    cleanup_swap() {
+      /bin/rm -rf "$scratch"
+      if [[ -n "$lock_dir" && -d "$lock_dir" ]]; then
+        /bin/rm -rf "$lock_dir" 2>/dev/null || true
+      fi
+    }
+
+    for _ in $(/usr/bin/seq 1 50); do
       kill -0 "$wait_pid" 2>/dev/null || break
       /bin/sleep 0.1
     done
     if kill -0 "$wait_pid" 2>/dev/null; then
       kill "$wait_pid" 2>/dev/null || true
-      for _ in $(seq 1 20); do
+      for _ in $(/usr/bin/seq 1 20); do
         kill -0 "$wait_pid" 2>/dev/null || break
         /bin/sleep 0.1
       done
     fi
 
     if [[ -e "$launch_app" ]]; then
-      mv "$launch_app" "$previous_app"
-    fi
-    if ! mv "$staged_app" "$launch_app"; then
-      if [[ -e "$previous_app" && ! -e "$launch_app" ]]; then
-        mv "$previous_app" "$launch_app" || true
+      if ! /bin/mv "$launch_app" "$previous_app"; then
+        printf "Could not move existing app aside: %s\n" "$launch_app" >> "$swap_log"
+        /bin/rm -rf "$staging_dir"
+        cleanup_swap
+        /usr/bin/open "$launch_app" >/dev/null 2>&1 || true
+        exit 1
       fi
-      rm -rf "$scratch" "$staging_dir"
+    fi
+    if ! /bin/mv "$staged_app" "$launch_app"; then
+      printf "Could not move staged app into place: %s\n" "$launch_app" >> "$swap_log"
+      if [[ -e "$previous_app" && ! -e "$launch_app" ]]; then
+        if /bin/mv "$previous_app" "$launch_app"; then
+          /bin/rm -rf "$staging_dir"
+          /usr/bin/open "$launch_app" >/dev/null 2>&1 || true
+        else
+          printf "Previous app remains at %s\n" "$previous_app" >> "$swap_log"
+        fi
+      fi
+      cleanup_swap
       exit 1
     fi
 
-    rm -rf "$scratch" "$staging_dir"
-    /usr/bin/open "$launch_app" 9>&-
-  ' _ "$wait_pid" "$launch_app" "$staged_app" "$previous_app" "$staging_dir" "$scratch" \
+    /bin/rm -rf "$staging_dir"
+    cleanup_swap
+    /usr/bin/open "$launch_app"
+  ' _ "$wait_pid" "$launch_app" "$staged_app" "$previous_app" "$staging_dir" "$scratch" "$install_lock_dir" "$swap_log" \
     </dev/null >/dev/null 2>&1 &
-  exec 9>&-
   printf 'READY_TO_SWAP\n'
   exit 0
 fi
 
-if /usr/bin/pgrep -x "$app_name" >/dev/null 2>&1; then
+if /usr/bin/pgrep -fx "$launch_app/Contents/MacOS/$app_name" >/dev/null 2>&1; then
   /usr/bin/osascript -e "tell application id \"$bundle_id\" to quit" >/dev/null 2>&1 || true
-  for _ in $(seq 1 30); do
-    /usr/bin/pgrep -x "$app_name" >/dev/null 2>&1 || break
+  for _ in $(/usr/bin/seq 1 30); do
+    /usr/bin/pgrep -fx "$launch_app/Contents/MacOS/$app_name" >/dev/null 2>&1 || break
     /bin/sleep 0.1
   done
 fi
 
 if [[ -e "$launch_app" ]]; then
-  mv "$launch_app" "$previous_app"
+  /bin/mv "$launch_app" "$previous_app"
 fi
-mv "$staged_app" "$launch_app"
+/bin/mv "$staged_app" "$launch_app"
 printf 'Updated %s (%s, build %s)\n' "$launch_app" "$remote_version" "$build_version"
-/usr/bin/open "$launch_app" 9>&- || printf 'Open the updated app from Applications.\n' >&2
+/usr/bin/open "$launch_app" || printf 'Open the updated app from Applications.\n' >&2

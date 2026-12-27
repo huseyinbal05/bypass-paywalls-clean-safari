@@ -6,6 +6,18 @@ import WebKit
 private let extensionBundleIdentifier = "org.bpc.safari.Bypass-Paywalls-Clean-for-Safari.Extension"
 private let installedAppPath = "/Applications/Bypass Paywalls Clean for Safari.app"
 
+private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+
+    init(_ target: WKScriptMessageHandler) {
+        self.target = target
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
 final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler, NSWindowDelegate {
     @IBOutlet var webView: WKWebView!
 
@@ -23,6 +35,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
     private var isWebViewLoaded = false
     private var hasAutoChecked = false
     private var autoApplyPending = false
+    private var isOpeningPreferences = false
     private let preUpdateBuildKey = "bpcPreUpdateBuild"
     private var didJustUpdate = false
     private var runningProcess: Process?
@@ -48,7 +61,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         updateMode = detectUpdateMode()
 
         webView.navigationDelegate = self
-        webView.configuration.userContentController.add(self, name: "controller")
+        webView.configuration.userContentController.add(WeakScriptMessageHandler(self), name: "controller")
 
         if let htmlURL = Bundle.main.url(forResource: "Main", withExtension: "html"),
            let resourceURL = Bundle.main.resourceURL {
@@ -97,6 +110,13 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         !isApplyingUpdate
     }
 
+    func windowWillClose(_ notification: Notification) {
+        if !isApplyingUpdate, let process = runningProcess, process.isRunning {
+            process.terminate()
+        }
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "controller")
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isWebViewLoaded = true
         sendInitialUpdateState()
@@ -130,11 +150,20 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         switch action {
         case "open-preferences":
             guard !isApplyingUpdate else { return }
+            isOpeningPreferences = true
             if let process = runningProcess, process.isRunning {
                 process.terminate()
             }
-            SFSafariApplication.showPreferencesForExtension(withIdentifier: extensionBundleIdentifier) { _ in
+            SFSafariApplication.showPreferencesForExtension(withIdentifier: extensionBundleIdentifier) { [weak self] error in
                 DispatchQueue.main.async {
+                    if let error {
+                        self?.isOpeningPreferences = false
+                        self?.pushUIState([
+                            "status": "Could not open Safari Extensions settings: \(error.localizedDescription)",
+                            "statusKind": "error"
+                        ])
+                        return
+                    }
                     NSApplication.shared.terminate(nil)
                 }
             }
@@ -202,7 +231,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
     }
 
     private func handleUpdateAction(forceCheck: Bool = false) {
-        guard !isBusy else { return }
+        guard isWebViewLoaded, !isBusy else { return }
 
         switch updateMode {
         case .unsigned:
@@ -264,34 +293,52 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         }
     }
 
-    private func verifiedUpdaterScript() -> URL? {
+    private func currentRetryTitle() -> String {
+        if updateAvailable, let remote = availableRemoteVersion, remote != installedVersion {
+            return "Update to \(remote) & Relaunch"
+        }
+        if updateAvailable {
+            return "Update & Relaunch"
+        }
+        return "Check for Updates…"
+    }
+
+    private func verifyUpdaterScript(completion: @escaping (URL?, String?) -> Void) {
         guard let scriptURL = Bundle.main.resourceURL?
             .appendingPathComponent("SourceUpdater/script/update_from_source.sh"),
             FileManager.default.isExecutableFile(atPath: scriptURL.path) else {
-            pushUIState([
-                "status": "The updater script is missing. Reinstall the app from your source checkout.",
-                "statusKind": "error"
-            ])
-            return nil
+            completion(nil, "The updater script is missing. Reinstall the app from your source checkout.")
+            return
         }
 
-        var signedBundle: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &signedBundle) == errSecSuccess,
-              let signedBundle,
-              SecStaticCodeCheckValidity(signedBundle, SecCSFlags(rawValue: kSecCSStrictValidate), nil) == errSecSuccess else {
-            pushUIState([
-                "status": "The app’s signature could not be verified. Reinstall from your source checkout.",
-                "statusKind": "error"
-            ])
-            return nil
-        }
+        let bundleURL = Bundle.main.bundleURL
+        DispatchQueue.global(qos: .userInitiated).async {
+            var selfCode: SecCode?
+            var staticSelfCode: SecStaticCode?
+            var designatedRequirement: SecRequirement?
+            if SecCodeCopySelf([], &selfCode) == errSecSuccess, let selfCode,
+               SecCodeCopyStaticCode(selfCode, [], &staticSelfCode) == errSecSuccess, let staticSelfCode {
+                SecCodeCopyDesignatedRequirement(staticSelfCode, [], &designatedRequirement)
+            }
+            var signedBundle: SecStaticCode?
+            guard let designatedRequirement,
+                  SecStaticCodeCreateWithPath(bundleURL as CFURL, [], &signedBundle) == errSecSuccess,
+                  let signedBundle,
+                  SecStaticCodeCheckValidity(signedBundle, SecCSFlags(rawValue: kSecCSStrictValidate), designatedRequirement) == errSecSuccess else {
+                DispatchQueue.main.async {
+                    completion(nil, "The app’s signature could not be verified. Reinstall from your source checkout.")
+                }
+                return
+            }
 
-        return scriptURL
+            DispatchQueue.main.async {
+                completion(scriptURL, nil)
+            }
+        }
     }
 
     private func runUpdater(mode: String) {
         guard !isBusy else { return }
-        guard let scriptURL = verifiedUpdaterScript() else { return }
 
         isBusy = true
         let isApplying = (mode == "--apply")
@@ -305,6 +352,27 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
             "statusKind": "muted"
         ])
 
+        verifyUpdaterScript { [weak self] scriptURL, errorMessage in
+            guard let self else { return }
+            guard let scriptURL else {
+                self.autoApplyPending = false
+                self.isBusy = false
+                self.isApplyingUpdate = false
+                AppDelegate.isApplyingUpdate = false
+                self.pushUIState([
+                    "buttonTitle": self.currentRetryTitle(),
+                    "buttonEnabled": true,
+                    "preferencesEnabled": true,
+                    "status": errorMessage ?? "The app’s signature could not be verified.",
+                    "statusKind": "error"
+                ])
+                return
+            }
+            self.launchUpdaterProcess(scriptURL: scriptURL, mode: mode, isApplying: isApplying)
+        }
+    }
+
+    private func launchUpdaterProcess(scriptURL: URL, mode: String, isApplying: Bool) {
         var arguments = [scriptURL.path, mode]
         if isApplying {
             arguments.append("--wait-pid")
@@ -317,7 +385,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
 
         var env = ProcessInfo.processInfo.environment
         env["GIT_TERMINAL_PROMPT"] = "0"
-        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
         process.environment = env
 
         let stdoutPipe = Pipe()
@@ -407,6 +475,8 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
 
                 stdoutBuffer.append(stdoutPipe.fileHandleForReading.readDataToEndOfFile())
                 stderrBuffer.append(stderrPipe.fileHandleForReading.readDataToEndOfFile())
+                try? stdoutPipe.fileHandleForReading.close()
+                try? stderrPipe.fileHandleForReading.close()
 
                 let trailingOut = String(data: stdoutBuffer, encoding: .utf8) ?? ""
                 stderrText = String(data: stderrBuffer, encoding: .utf8) ?? ""
@@ -429,6 +499,10 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
                 self.isBusy = false
                 self.isApplyingUpdate = false
                 AppDelegate.isApplyingUpdate = false
+                if self.isOpeningPreferences {
+                    self.autoApplyPending = false
+                    return
+                }
 
                 if proc.terminationStatus == 0 {
                     if isApplying && finalReady {
@@ -495,16 +569,8 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
 
                 let errorMessage = Self.extractUserError(from: stderrText)
                     ?? (isApplying ? "Could not complete the update." : "Could not check for updates.")
-                let retryTitle: String
-                if self.updateAvailable, let remote = self.availableRemoteVersion, remote != self.installedVersion {
-                    retryTitle = "Update to \(remote) & Relaunch"
-                } else if self.updateAvailable {
-                    retryTitle = "Update & Relaunch"
-                } else {
-                    retryTitle = "Check for Updates…"
-                }
                 self.pushUIState([
-                    "buttonTitle": retryTitle,
+                    "buttonTitle": self.currentRetryTitle(),
                     "buttonEnabled": true,
                     "preferencesEnabled": true,
                     "status": errorMessage,
@@ -517,11 +583,16 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
             try process.run()
             runningProcess = process
         } catch {
+            stdoutPipe.fileHandleForReading.readabilityHandler = nil
+            stderrPipe.fileHandleForReading.readabilityHandler = nil
+            try? stdoutPipe.fileHandleForReading.close()
+            try? stderrPipe.fileHandleForReading.close()
+            autoApplyPending = false
             isBusy = false
             isApplyingUpdate = false
             AppDelegate.isApplyingUpdate = false
             pushUIState([
-                "buttonTitle": updateAvailable ? "Update & Relaunch" : "Check for Updates…",
+                "buttonTitle": currentRetryTitle(),
                 "buttonEnabled": true,
                 "preferencesEnabled": true,
                 "status": "Could not start the updater: \(error.localizedDescription)",

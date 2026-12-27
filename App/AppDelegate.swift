@@ -37,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         AppDelegate.pendingAutoUpdate = true
         NSApp.activate(ignoringOtherApps: true)
+        for window in NSApp.windows {
+            window.deminiaturize(nil)
+            window.makeKeyAndOrderFront(nil)
+        }
         NotificationCenter.default.post(name: .bpcRunUpdate, object: nil)
     }
 

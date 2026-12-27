@@ -1,7 +1,9 @@
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 
@@ -69,6 +71,37 @@ class ShellScriptTests(unittest.TestCase):
             ).strip()
             self.assertEqual(ext_hash, expected['extension_hash'], f'Extension hash mismatch in {script_path.name}')
             self.assertEqual(app_hash, expected['app_hash'], f'App hash mismatch in {script_path.name}')
+
+    def test_acquire_install_lock_blocks_live_holder_and_recovers_stale_pid(self):
+        for script_path in (BUILD_SCRIPT, UPDATE_SCRIPT):
+            acquire_fn = extract_bash_function(script_path, 'acquire_install_lock')
+            release_fn = extract_bash_function(script_path, 'release_install_lock')
+            with tempfile.TemporaryDirectory() as directory:
+                lock_dir = Path(directory) / 'install.lock.d'
+                # Current process PID is alive: lock acquisition must fail.
+                lock_dir.mkdir()
+                (lock_dir / 'pid').write_text(f'{os.getpid()}\n', encoding='utf-8')
+                proc_live = subprocess.run(
+                    ['/bin/bash', '-c', f'{acquire_fn}\n{release_fn}\nacquire_install_lock "$1"', '_', str(lock_dir)],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(proc_live.returncode, 0, f'{script_path.name} allowed concurrent lock')
+
+                # Dead PID (stale lock): must recover, acquire, and release cleanly.
+                (lock_dir / 'pid').write_text('999999\n', encoding='utf-8')
+                proc_stale = subprocess.run(
+                    [
+                        '/bin/bash',
+                        '-c',
+                        f'{acquire_fn}\n{release_fn}\nacquire_install_lock "$1" && [[ -d "$1" ]] && release_install_lock && [[ ! -d "$1" ]]',
+                        '_',
+                        str(lock_dir),
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(proc_stale.returncode, 0, f'{script_path.name} failed stale lock recovery: {proc_stale.stderr}')
 
 
 if __name__ == '__main__':

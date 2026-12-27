@@ -56,7 +56,42 @@ compute_app_hash() {
   )
 }
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+install_lock_dir=""
+
+acquire_install_lock() {
+  local lock_dir="${1:-$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)bpc-safari-install.lock.d}"
+  local pid_file="$lock_dir/pid"
+  local existing_pid=""
+  if /bin/mkdir "$lock_dir" 2>/dev/null; then
+    printf '%s\n' "$$" > "$pid_file"
+    install_lock_dir="$lock_dir"
+    return 0
+  fi
+  if [[ ! -f "$pid_file" ]]; then
+    /bin/sleep 0.2
+  fi
+  if [[ -f "$pid_file" ]]; then
+    existing_pid="$(/bin/cat "$pid_file" 2>/dev/null || true)"
+  fi
+  if [[ -z "$existing_pid" ]] || ! [[ "$existing_pid" =~ ^[0-9]+$ ]] || ! kill -0 "$existing_pid" 2>/dev/null; then
+    /bin/rm -rf "$lock_dir" 2>/dev/null || true
+    if /bin/mkdir "$lock_dir" 2>/dev/null; then
+      printf '%s\n' "$$" > "$pid_file"
+      install_lock_dir="$lock_dir"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+release_install_lock() {
+  if [[ -n "$install_lock_dir" && -d "$install_lock_dir" ]]; then
+    /bin/rm -rf "$install_lock_dir" 2>/dev/null || true
+    install_lock_dir=""
+  fi
+}
+
+root="$(cd "$(/usr/bin/dirname "$0")/.." && pwd)"
 extension_source="${BPC_EXTENSION_SOURCE:-$root/Extension}"
 app_name="Bypass Paywalls Clean for Safari"
 bundle_id="org.bpc.safari.Bypass-Paywalls-Clean-for-Safari"
@@ -70,9 +105,37 @@ marketing_version="$(/usr/bin/plutil -extract version raw "$extension_source/man
 if [[ -z "$marketing_version" ]]; then
   marketing_version="1.0"
 fi
+if ! [[ "$marketing_version" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]; then
+  printf 'ERROR:Invalid extension version in manifest.json: %s\n' "$marketing_version" >&2
+  exit 1
+fi
 build_version=17
 extension_hash="$(compute_extension_hash "$extension_source")"
 app_hash="$(compute_app_hash "$root")"
+
+scratch=""
+staging_dir=""
+staged_app=""
+previous_app=""
+launch_app=""
+
+cleanup() {
+  if [[ -n "$scratch" ]]; then
+    /bin/rm -rf "$scratch"
+  fi
+  if [[ -n "$staging_dir" ]]; then
+    if [[ -n "$previous_app" && -e "$previous_app" && ! -e "$launch_app" ]]; then
+      if ! /bin/mv "$previous_app" "$launch_app"; then
+        printf 'ERROR:The previous app is still available at %s\n' "$previous_app" >&2
+        release_install_lock
+        return
+      fi
+    fi
+    /bin/rm -rf "$staging_dir"
+  fi
+  release_install_lock
+}
+trap cleanup EXIT
 
 if [[ "$mode" == "install" ]]; then
   launch_dir="/Applications"
@@ -81,8 +144,7 @@ if [[ "$mode" == "install" ]]; then
     printf 'ERROR:%s is not writable by this account.\n' "$launch_dir" >&2
     exit 1
   fi
-  exec 9>"$(getconf DARWIN_USER_TEMP_DIR)bpc-safari-install.lock"
-  if ! /usr/bin/lockf -s -t 0 9; then
+  if ! acquire_install_lock; then
     printf 'ERROR:Another Safari extension installation is in progress.\n' >&2
     exit 1
   fi
@@ -95,41 +157,58 @@ if [[ "$mode" == "install" ]]; then
   fi
 fi
 
-scratch="$(mktemp -d "${TMPDIR:-/tmp}/bpc-safari.XXXXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
+scratch="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/bpc-safari.XXXXXXXX")"
 
 signing_identity="${BPC_SIGNING_IDENTITY:-}"
 installed_requirement=""
 if [[ -z "${BPC_SIGNING_IDENTITY+x}" && "$mode" == "install" ]]; then
+  installed_cert_sha1=""
   if [[ -e "$launch_app" ]]; then
     installed_signature="$(/usr/bin/codesign -dvv "$launch_app" 2>&1 || true)"
     if [[ "$installed_signature" == *"code object is not signed at all"* ]]; then
       installed_requirement=""
-    elif [[ "$installed_signature" != *$'\n'Signature=adhoc$'\n'* ]]; then
+    elif ! printf '%s\n' "$installed_signature" | /usr/bin/grep -qx 'Signature=adhoc'; then
       installed_requirement="$(/usr/bin/codesign -d -r- "$launch_app" 2>&1 | /usr/bin/sed -n 's/^designated => //p' || true)"
       if [[ -z "$installed_requirement" ]]; then
         printf 'ERROR:Could not read the installed app’s signing requirement.\n' >&2
         exit 1
       fi
+      /usr/bin/codesign -d --extract-certificates="$scratch/installed-cert-" "$launch_app" >/dev/null 2>&1 || true
+      if [[ -f "$scratch/installed-cert-0" ]]; then
+        installed_cert_sha1="$(/usr/bin/shasum -a 1 "$scratch/installed-cert-0" 2>/dev/null | /usr/bin/awk '{print $1}' | /usr/bin/tr '[:lower:]' '[:upper:]' || true)"
+      fi
     fi
   fi
 
   dev_identities=()
+  cn_match=""
   identity_pattern='([0-9A-Fa-f]{40})[[:space:]]+"([^"]+)"'
   while IFS= read -r line; do
     if [[ "$line" =~ $identity_pattern ]]; then
-      if [[ "${BASH_REMATCH[2]}" == "Apple Development:"* ]]; then
-        dev_identities+=("${BASH_REMATCH[1]}")
+      candidate_hash="$(printf '%s' "${BASH_REMATCH[1]}" | /usr/bin/tr '[:lower:]' '[:upper:]')"
+      candidate_name="${BASH_REMATCH[2]}"
+      if [[ "$candidate_name" == "Apple Development:"* ]]; then
+        dev_identities+=("$candidate_hash")
       fi
-      if [[ -n "$installed_requirement" && "$installed_requirement" == *"certificate leaf[subject.CN] = \"${BASH_REMATCH[2]}\""* ]]; then
-        signing_identity="${BASH_REMATCH[1]}"
+      if [[ -n "$installed_cert_sha1" && "$candidate_hash" == "$installed_cert_sha1" ]]; then
+        signing_identity="$candidate_hash"
         break
+      fi
+      if [[ -z "$cn_match" && -n "$installed_requirement" && "$installed_requirement" == *"certificate leaf[subject.CN] = \"$candidate_name\""* ]]; then
+        cn_match="$candidate_hash"
       fi
     fi
   done < <(/usr/bin/security find-identity -v -p codesigning 2>/dev/null || true)
 
-  if [[ -z "$installed_requirement" && -z "$signing_identity" && ${#dev_identities[@]} -eq 1 ]]; then
-    signing_identity="${dev_identities[0]}"
+  if [[ -z "$signing_identity" && -z "$installed_cert_sha1" && -n "$cn_match" ]]; then
+    signing_identity="$cn_match"
+  fi
+  if [[ -z "$installed_requirement" && -z "$signing_identity" ]]; then
+    if [[ ${#dev_identities[@]} -eq 1 ]]; then
+      signing_identity="${dev_identities[0]}"
+    elif [[ ${#dev_identities[@]} -gt 1 ]]; then
+      printf 'WARNING:Multiple Apple Development certificates found in Keychain; building ad-hoc. Set BPC_SIGNING_IDENTITY=<40-char hash> (from `security find-identity -v -p codesigning`) to enable in-app updates.\n' >&2
+    fi
   fi
   if [[ -n "$installed_requirement" && -z "$signing_identity" ]]; then
     printf 'ERROR:The installed app is signed, but its signing identity was not found in Keychain.\n' >&2
@@ -153,11 +232,11 @@ printf 'STATUS:Building Safari extension (%s, build %s)…\n' "$marketing_versio
   --project-location "$scratch" "$extension_source" >/dev/null
 
 proj_app_dir="$scratch/$app_name/$app_name"
-cp "$root/App/AppDelegate.swift" "$proj_app_dir/AppDelegate.swift"
-cp "$root/App/ViewController.swift" "$proj_app_dir/ViewController.swift"
-cp "$root/App/Main.html" "$proj_app_dir/Resources/Base.lproj/Main.html"
-cp "$root/App/Script.js" "$proj_app_dir/Resources/Script.js"
-cp "$root/App/Style.css" "$proj_app_dir/Resources/Style.css"
+/bin/cp "$root/App/AppDelegate.swift" "$proj_app_dir/AppDelegate.swift"
+/bin/cp "$root/App/ViewController.swift" "$proj_app_dir/ViewController.swift"
+/bin/cp "$root/App/Main.html" "$proj_app_dir/Resources/Base.lproj/Main.html"
+/bin/cp "$root/App/Script.js" "$proj_app_dir/Resources/Script.js"
+/bin/cp "$root/App/Style.css" "$proj_app_dir/Resources/Style.css"
 
 deployment_target="${BPC_MACOSX_DEPLOYMENT_TARGET:-13.0}"
 xcodebuild_args=(
@@ -166,7 +245,7 @@ xcodebuild_args=(
   -scheme "$app_name"
   -configuration Release
   -derivedDataPath "$scratch/DerivedData"
-  -destination "platform=macOS,arch=$(uname -m)"
+  -destination "platform=macOS,arch=$(/usr/bin/uname -m)"
   CODE_SIGN_IDENTITY=-
   DEVELOPMENT_TEAM=
   MACOSX_DEPLOYMENT_TARGET="$deployment_target"
@@ -189,8 +268,8 @@ product="$scratch/DerivedData/Build/Products/Release/$app_name.app"
 /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string bpc-safari" "$product/Contents/Info.plist"
 
 updater="$product/Contents/Resources/SourceUpdater"
-mkdir -p "$updater/script"
-install -m 0755 "$root/script/update_from_source.sh" "$updater/script/"
+/bin/mkdir -p "$updater/script"
+/usr/bin/install -m 0755 "$root/script/update_from_source.sh" "$updater/script/"
 
 printf 'STATUS:Signing and verifying…\n'
 extension_path="Contents/PlugIns/$app_name Extension.appex"
@@ -236,46 +315,34 @@ fi
 
 if [[ "$mode" == "run" ]]; then
   launch_dir="${TMPDIR:-/tmp}/bpc-safari-local"
-  mkdir -p "$launch_dir"
+  /bin/mkdir -p "$launch_dir"
   launch_app="$launch_dir/$app_name.app"
 fi
 
-staging_dir="$(mktemp -d "$launch_dir/.bpc-safari.XXXXXXXX")"
+staging_dir="$(/usr/bin/mktemp -d "$launch_dir/.bpc-safari.XXXXXXXX")"
 staged_app="$staging_dir/$app_name.app"
 previous_app="$staging_dir/previous.app"
-
-cleanup_staging() {
-  rm -rf "$scratch"
-  if [[ -e "$previous_app" && ! -e "$launch_app" ]]; then
-    if ! mv "$previous_app" "$launch_app"; then
-      printf 'ERROR:The previous app is still available at %s\n' "$previous_app" >&2
-      return
-    fi
-  fi
-  rm -rf "$staging_dir"
-}
-trap cleanup_staging EXIT
 
 /usr/bin/ditto "$product" "$staged_app"
 
 # Quit any running instance before swapping so `open` launches the new build.
-if [[ "$mode" == "install" ]] && /usr/bin/pgrep -x "$app_name" >/dev/null 2>&1; then
+if [[ "$mode" == "install" ]] && /usr/bin/pgrep -fx "$launch_app/Contents/MacOS/$app_name" >/dev/null 2>&1; then
   /usr/bin/osascript -e "tell application id \"$bundle_id\" to quit" >/dev/null 2>&1 || true
-  for _ in $(seq 1 30); do
-    /usr/bin/pgrep -x "$app_name" >/dev/null 2>&1 || break
+  for _ in $(/usr/bin/seq 1 30); do
+    /usr/bin/pgrep -fx "$launch_app/Contents/MacOS/$app_name" >/dev/null 2>&1 || break
     /bin/sleep 0.1
   done
 fi
 
 # Reuse one app path so Safari does not register another copy on every build.
 if [[ -e "$launch_app" ]]; then
-  mv "$launch_app" "$previous_app"
+  /bin/mv "$launch_app" "$previous_app"
 fi
-mv "$staged_app" "$launch_app"
+/bin/mv "$staged_app" "$launch_app"
 
 if [[ "$mode" == "install" ]]; then
   printf 'Installed %s (%s, build %s)\n' "$launch_app" "$marketing_version" "$build_version"
-  /usr/bin/open "$launch_app" 9>&- || printf 'Open the updated app from Applications.\n' >&2
+  /usr/bin/open "$launch_app" || printf 'Open the updated app from Applications.\n' >&2
 else
   /usr/bin/open "$launch_app"
 fi
