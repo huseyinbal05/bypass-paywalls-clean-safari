@@ -17,6 +17,12 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
+      applied: ${{ steps.sync.outputs.applied }}
+      from_version: ${{ steps.sync.outputs.from_version }}
+      to_version: ${{ steps.sync.outputs.to_version }}
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -37,7 +43,8 @@ jobs:
       - name: Fetch and sync upstream release
         id: sync
         run: |
-          curl -fsSL -o /tmp/upstream-new.zip \
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 52428800 \
+            -o /tmp/upstream-new.zip \
             "https://gitflic.ru/project/magnolia1234/bpc_uploads/blob/raw?file=bypass-paywalls-chrome-clean-master.zip"
           set +e
           python3 script/sync_upstream.py /tmp/upstream-new.zip --merge --base script/upstream-baseline.zip --apply --summary-json /tmp/sync-summary.json
@@ -61,22 +68,14 @@ jobs:
             echo "Sync failed without any files requiring review." >&2
             exit "$status"
           fi
-          if grep -q '"applied": true' /tmp/sync-summary.json; then
-            cp /tmp/upstream-new.zip script/upstream-baseline.zip
-          fi
 
-      - name: Commit and push clean sync to main
+      - name: Upload incoming upstream ZIP for macOS verification
         if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.applied == 'true'
-        env:
-          TO_VERSION: ${{ steps.sync.outputs.to_version }}
-        run: |
-          python3 -m unittest discover -s test -p 'test_sync_upstream.py'
-          python3 script/update_metadata.py --check
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Extension script/upstream-baseline.json script/upstream-baseline.zip update-metadata.json
-          git commit -m "Sync upstream ${TO_VERSION}"
-          git push origin HEAD:main
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: upstream-sync-zip
+          path: /tmp/upstream-new.zip
+          retention-days: 1
 
       - name: Open draft PR when manual review is required
         if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.applied != 'true'
@@ -85,35 +84,67 @@ jobs:
           TO_VERSION: ${{ steps.sync.outputs.to_version }}
         run: |
           branch="sync/upstream-${TO_VERSION}"
+          if git fetch origin "$branch" 2>/dev/null && git rev-parse --verify "origin/$branch" >/dev/null 2>&1; then
+            head_email="$(git log -1 --format=%ae "origin/$branch")"
+            if [[ "$head_email" != "41898282+github-actions[bot]@users.noreply.github.com" ]]; then
+              echo "Branch $branch already has human commits ($head_email); skipping overwrite."
+              exit 0
+            fi
+            remote_baseline="$(git show "origin/$branch:script/upstream-baseline.json" 2>/dev/null || true)"
+            incoming_baseline="$(python3 - << 'PY'
+          import json, tempfile
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'script')
+          import sync_upstream
+          with tempfile.TemporaryDirectory() as d:
+              root = sync_upstream.extract_zip_safely(Path('/tmp/upstream-new.zip'), Path(d))
+              print(json.dumps(sync_upstream.build_baseline(sync_upstream.snapshot(root)), indent=2, sort_keys=True))
+          PY
+          )"
+            if [[ "$remote_baseline" == "$incoming_baseline" ]]; then
+              echo "Branch $branch is already up to date with the incoming upstream snapshot; skipping."
+              exit 0
+            fi
+          fi
+
           git checkout -B "$branch"
           python3 script/sync_upstream.py /tmp/upstream-new.zip --merge --base script/upstream-baseline.zip --write-conflicts --summary-json /tmp/sync-conflicts.json
-          cp /tmp/upstream-new.zip script/upstream-baseline.zip
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Extension script/upstream-baseline.json script/upstream-baseline.zip
           git commit -m "Sync upstream ${TO_VERSION} (needs conflict resolution)"
-          git fetch origin "$branch" 2>/dev/null || true
           git push --force-with-lease origin "$branch"
 
           title="Sync upstream ${TO_VERSION} (manual review)"
           body="$(python3 - << 'PY'
           import json
           data = json.load(open('/tmp/sync-conflicts.json'))
+          conflicts = set(data.get('conflicts_written', []))
+          staged_new = set(data.get('staged_new', []))
+          unmerged = set(data.get('unmerged_review', []))
           lines = [
               f"Upstream Chrome release `{data['to_version']}` (from `{data['from_version']}`) was partially merged and needs manual conflict resolution.",
               "",
               "### Files requiring manual review",
           ]
           for path, reason in data['review'].items():
-              marker_note = " (conflict markers written)" if path in data.get('conflicts_written', []) else ""
-              lines.append(f"- `Extension/{path}` — {reason}{marker_note}")
+              if path in conflicts:
+                  note = " (conflict markers written)"
+              elif path in staged_new:
+                  note = " (new upstream file copied)"
+              elif path in unmerged:
+                  note = " (no conflict markers — update manually)"
+              else:
+                  note = ""
+              lines.append(f"- `Extension/{path}` — {reason}{note}")
           lines.extend([
               "",
               "### Next steps",
-              "1. Resolve the conflict markers (or remaining review files) in `Extension/`.",
+              "1. Resolve the conflict markers and any unmerged files in `Extension/`.",
               "2. Run `python3 script/update_metadata.py` to refresh `update-metadata.json`.",
-              "3. Verify `node --test test/*.test.cjs` passes and mark this PR ready for review.",
+              "3. Verify `node --test test/*.test.cjs`, `python3 -m unittest discover -s test -p 'test_*.py'`, and `python3 script/update_metadata.py --check` pass, then mark this PR ready for review.",
           ])
           print("\n".join(lines))
           PY
@@ -132,3 +163,65 @@ jobs:
               fi
             fi
           fi
+
+  macos-verify:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true' && needs.sync.outputs.applied == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Download incoming upstream ZIP
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: upstream-sync-zip
+          path: /tmp
+
+      - name: Apply sync and verify macOS build
+        env:
+          BPC_SIGNING_IDENTITY: '-'
+        run: |
+          python3 script/sync_upstream.py /tmp/upstream-new.zip --merge --base script/upstream-baseline.zip --apply
+          python3 -m unittest discover -s test -p 'test_*.py'
+          python3 script/update_metadata.py --check
+          ./script/build_and_run.sh --build-only
+
+  publish:
+    needs: [sync, macos-verify]
+    if: needs.sync.outputs.changed == 'true' && needs.sync.outputs.applied == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Download incoming upstream ZIP
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: upstream-sync-zip
+          path: /tmp
+
+      - name: Commit and push verified sync to main
+        env:
+          TO_VERSION: ${{ needs.sync.outputs.to_version }}
+        run: |
+          python3 script/sync_upstream.py /tmp/upstream-new.zip --merge --base script/upstream-baseline.zip --apply
+          python3 -m unittest discover -s test -p 'test_sync_upstream.py'
+          python3 script/update_metadata.py --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Extension script/upstream-baseline.json script/upstream-baseline.zip update-metadata.json
+          git commit -m "Sync upstream ${TO_VERSION}"
+          git push origin HEAD:main
