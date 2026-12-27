@@ -2,7 +2,10 @@ var ext_api = browser;
 
 // Confirm the rule change before reporting a saved exclusion.
 async function save_options() {
-  const entries = document.querySelector('#excluded_sites textarea').value.split(',');
+  const textarea = document.querySelector('#excluded_sites textarea');
+  if (!textarea)
+    return;
+  const entries = textarea.value.split(',');
   const button = document.getElementById('save');
   const status = document.getElementById('status');
   const error = document.getElementById('error');
@@ -29,15 +32,17 @@ async function save_options() {
 // Sort json by key in textarea
 function sort_options() {
     var textareaEl = document.querySelector('#excluded_sites textarea');
-    var sites_excluded = [];
-    if (textareaEl.value !== '') {
-        var sites_excluded = textareaEl.value.split(',').map(x => x.trim().replace('www.', ''));
-		var sites_excluded_sorted = sites_excluded.sort();
-		textareaEl.value = sites_excluded_sorted.join();
-	}
-    // Update status to let user know excluded sites were sorted.
+    if (!textareaEl)
+        return;
     var status = document.getElementById('status');
-    status.textContent = 'Excluded sites sorted (not saved yet)';
+    var error = document.getElementById('error');
+    if (error)
+        error.textContent = '';
+    var cleaned = [...new Set(
+        textareaEl.value.split(',').map(x => x.trim().replace(/^www\./i, '')).filter(Boolean)
+    )].sort();
+    textareaEl.value = cleaned.join();
+    status.textContent = cleaned.length ? 'Excluded sites sorted (not saved yet)' : '';
 }
 
 function renderOptions() {

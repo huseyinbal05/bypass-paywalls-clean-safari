@@ -31,8 +31,8 @@ function renderUpdateNotice({safariUpdateVersion, safariUpstreamVersion} = {}) {
   }
 }
 
-browser.storage.local.get(['safariUpdateVersion', 'safariUpstreamVersion'])
-  .then(values => renderUpdateNotice(values));
+browser.storage.local.get({optInUpdate: true, safariUpdateVersion: '', safariUpstreamVersion: ''})
+  .then(values => renderUpdateNotice(values.optInUpdate ? values : {}));
 if (document.currentScript?.id !== 'popup') {
   browser.runtime.sendMessage({request: 'check_upstream_version_when_due'}).then(result => {
     if (result?.ok) {

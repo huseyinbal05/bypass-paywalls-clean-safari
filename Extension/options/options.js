@@ -46,14 +46,14 @@ function renderOptions() {
     sites_excluded: []
   }, function (items) {
     var sites = items.sites === null ? defaultSiteSettings() : restoreLegacySiteTitles(items.sites);
-    var sites_updated = filterObject(items.sites_updated, function (val, key) {
-      return !val.nofix
+    var sites_updated = filterObject(items.sites_updated || {}, function (val, key) {
+      return val && typeof val === 'object' && !val.nofix;
     });
-    var sites_updated_domains_new = Object.values(sites_updated).filter(x => (x.domain && !defaultSites_domains.includes(x.domain) || x.group)).map(x => x.group ? x.group.filter(y => !defaultSites_domains.includes(y)) : x.domain).flat();
-    var sites_updated_perm_domains_new = Object.values(sites_updated).filter(x => x.block_host_perm_add).map(x => x.block_host_perm_add.split(',').filter(x => x).map(x => x.trim())).flat();
-    var sites_custom = items.sites_custom;
-    var sites_custom_domains_new = Object.values(sites_custom).filter(x => x.domain && !defaultSites_domains.includes(x.domain)).map(x => x.group ? x.group.split(',').map(x => x.trim()) : x.domain).flat();
-    var sites_custom_perm_domains_new = Object.values(sites_custom).filter(x => x.block_host_perm_add).map(x => x.block_host_perm_add.split(',').filter(x => x).map(x => x.trim())).flat();
+    var sites_updated_domains_new = Object.values(sites_updated).filter(x => (typeof x.domain === 'string' && !defaultSites_domains.includes(x.domain)) || Array.isArray(x.group)).map(x => Array.isArray(x.group) ? x.group.filter(y => typeof y === 'string' && !defaultSites_domains.includes(y)) : x.domain).flat();
+    var sites_updated_perm_domains_new = Object.values(sites_updated).filter(x => typeof x.block_host_perm_add === 'string').map(x => x.block_host_perm_add.split(',').filter(x => x).map(x => x.trim())).flat();
+    var sites_custom = (items.sites_custom && typeof items.sites_custom === 'object' && !Array.isArray(items.sites_custom)) ? items.sites_custom : {};
+    var sites_custom_domains_new = Object.values(sites_custom).filter(x => x && typeof x === 'object' && typeof x.domain === 'string' && !defaultSites_domains.includes(x.domain)).map(x => typeof x.group === 'string' ? x.group.split(',').map(x => x.trim()) : x.domain).flat();
+    var sites_custom_perm_domains_new = Object.values(sites_custom).filter(x => x && typeof x === 'object' && typeof x.block_host_perm_add === 'string').map(x => x.block_host_perm_add.split(',').filter(x => x).map(x => x.trim())).flat();
 
     var perm_origins = [...new Set(sites_custom_domains_new.concat(sites_updated_domains_new, sites_custom_perm_domains_new, sites_updated_perm_domains_new)
       .filter(x => typeof x === 'string' && !x.includes('###') && /^[a-z0-9_.-]+$/i.test(x)))]
@@ -105,8 +105,8 @@ function renderOptions() {
       sitesEl.appendChild(labelEl);
       let sites_arr = site_types[site_type].sites;
       for (let key in sites_arr) {
-        let domain = sites_arr[key]['domain'];
-        if (!domain || (key === '###_remove_sites') || (!site_types[site_type].default_sites && (defaultSites.hasOwnProperty(key) || defaultSites_domains.includes(domain))))
+        let domain = sites_arr[key]?.['domain'];
+        if (typeof domain !== 'string' || !domain || (key === '###_remove_sites') || (!site_types[site_type].default_sites && (defaultSites.hasOwnProperty(key) || defaultSites_domains.includes(domain))))
           continue;
         labelEl = document.createElement('label');
         let inputEl = document.createElement('input');
@@ -146,28 +146,29 @@ function handleSearch() {
     sites_updated: {},
     sites_custom: {}
   }, function (items) {
-    let sites_updated_groups = filterObject(items.sites_updated, function (val, key) {
-      return val.group
-    }, function (val, key) {
-      return [val.domain, val.group]
+    let sites_updated_groups = filterObject(items.sites_updated || {}, function (val) {
+      return val && typeof val.domain === 'string' && Array.isArray(val.group);
+    }, function (val) {
+      return [val.domain, val.group];
     });
-    for (let site in sites_updated_groups) {
-      let site_default = Object.keys(defaultSites).find(key => compareKey(key, site)) || site;
-      grouped_sites[site_default] = sites_updated_groups[site];
-    }
-    let sites_custom_groups = filterObject(items.sites_custom, function (val, key) {
-      return val.group
-    }, function (val, key) {
-      return [val.domain, val.group.split(',')]
+    for (let domain in sites_updated_groups)
+      grouped_sites[domain] = sites_updated_groups[domain];
+    let sites_custom_groups = filterObject(items.sites_custom || {}, function (val) {
+      return val && typeof val.domain === 'string' && typeof val.group === 'string';
+    }, function (val) {
+      return [val.domain, val.group.split(',').map(x => x.trim())];
     });
-    for (let site in sites_custom_groups)
-      grouped_sites[site] = sites_custom_groups[site];
+    for (let domain in sites_custom_groups)
+      grouped_sites[domain] = sites_custom_groups[domain];
     for (let item of listItems) {
       let itemText = item.textContent.toLowerCase();
       let itemInput = item.querySelector('input[data-value]');
       let itemDomain = itemInput ? itemInput.getAttribute('data-value') : '';
       let itemGroup = itemDomain ? grouped_sites[itemDomain] : '';
-      if (itemText.includes(search) || !itemDomain || (itemDomain && (itemDomain.match(/^(###$|#options_[^d])/) || itemDomain.includes(search) || (itemGroup && itemGroup.includes(search)))))
+      let groupMatched = Array.isArray(itemGroup)
+        ? itemGroup.some(domain => typeof domain === 'string' && domain.includes(search))
+        : (typeof itemGroup === 'string' && itemGroup.includes(search));
+      if (itemText.includes(search) || !itemDomain || (itemDomain && (itemDomain.match(/^(###$|#options_[^d])/) || itemDomain.includes(search) || groupMatched)))
         item.style.display = 'block';
       else
         item.style.display = 'none';
@@ -183,7 +184,7 @@ function handleSearch() {
   let selectButtons = document.querySelectorAll('#select-all, #select-none');
   for (let elem of selectButtons) {
     if (search == '')
-      elem.style.display = 'block';
+      elem.style.display = '';
     else
       elem.style.display = 'none';
   }
