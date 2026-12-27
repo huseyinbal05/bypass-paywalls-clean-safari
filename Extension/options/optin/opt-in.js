@@ -3,11 +3,11 @@ var manifestData = ext_api.runtime.getManifest();
 var custom_switch = ((manifestData.optional_permissions && manifestData.optional_permissions.length) || (manifestData.optional_host_permissions && manifestData.optional_host_permissions.length));
 
 window.addEventListener("load", function () {
-    document.getElementById("button-close").addEventListener("click", function () {
-        ext_api.storage.local.set({
+    document.getElementById("button-close").addEventListener("click", async function () {
+        await ext_api.storage.local.set({
             "optInShown": true,
             "customShown": true
-        });
+        }).catch(() => {});
         window.close();
     });
 
@@ -46,43 +46,37 @@ window.addEventListener("load", function () {
 
     if (custom_switch) {
 
-    document.querySelector('#custom-enable').addEventListener('click', function (event) {
+    document.querySelector('#custom-enable').addEventListener('click', async function () {
         custom_status.textContent = '';
-        ext_api.permissions.request({
-            origins: ["*://*/*"]
-        }, function (granted) {
-            if (granted) {
-                custom_enabled.innerText = 'YES';
-                ext_api.storage.local.set({
-                    "customOptIn": true
-                });
-            } else {
-                custom_enabled.innerText = 'NO';
+        const granted = await ext_api.permissions.request({origins: ["*://*/*"]}).catch(() => false);
+        if (granted) {
+            custom_enabled.innerText = 'YES';
+            await ext_api.storage.local.set({"customOptIn": true}).catch(() => {});
+        } else {
+            const hasAll = await ext_api.permissions.contains({origins: ["*://*/*"]}).catch(() => false);
+            custom_enabled.innerText = hasAll ? 'YES' : 'NO';
+            if (!hasAll)
                 custom_status.textContent = 'Allow access to All Websites in Safari’s extension settings to enable custom sites.';
-            }
-            ext_api.storage.local.set({
-                "customShown": true
-            });
-        });
+        }
+        await ext_api.storage.local.set({"customShown": true}).catch(() => {});
     });
 
-    document.querySelector('#custom-disable').addEventListener('click', function (event) {
+    document.querySelector('#custom-disable').addEventListener('click', async function () {
         custom_status.textContent = '';
-        ext_api.permissions.remove({
-            origins: ["*://*/*"]
-        }, function (removed) {
-            if (removed) {
-                custom_enabled.innerText = 'NO';
-                ext_api.storage.local.set({
-                    "customOptIn": false
-                });
-            } else {
-                custom_status.textContent = 'Revoke All Websites access in Safari → Settings → Extensions if needed.';
-            }
-            ext_api.storage.local.set({
-                "customShown": true
-            });
-        });
+        const hadAll = await ext_api.permissions.contains({origins: ["*://*/*"]}).catch(() => false);
+        if (!hadAll) {
+            custom_enabled.innerText = 'NO';
+            await ext_api.storage.local.set({"customOptIn": false, "customShown": true}).catch(() => {});
+            return;
+        }
+        const removed = await ext_api.permissions.remove({origins: ["*://*/*"]}).catch(() => false);
+        if (removed) {
+            custom_enabled.innerText = 'NO';
+            await ext_api.storage.local.set({"customOptIn": false}).catch(() => {});
+        } else {
+            custom_status.textContent = 'Revoke All Websites access in Safari → Settings → Extensions if needed.';
+        }
+        await ext_api.storage.local.set({"customShown": true}).catch(() => {});
     });
 
     }// custom_switch
@@ -126,7 +120,7 @@ window.addEventListener("load", function () {
     ]).then(([{optInUpdate}, hasUpstreamAccess]) => {
         showUpdatePreference(optInUpdate);
         if (optInUpdate && !hasUpstreamAccess)
-            updateStatus.textContent = 'Click Enable or allow access to gitflic.ru in Safari’s extension settings to run update checks.';
+            updateStatus.textContent = 'Click Enable or allow access to gitflic.ru in Safari’s extension settings to also check upstream releases.';
         setUpdateButtonsDisabled(false);
     }).catch(() => {
         updateStatus.textContent = 'Could not load the update preference.';

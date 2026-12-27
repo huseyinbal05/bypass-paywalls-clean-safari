@@ -73,6 +73,10 @@ async function showSiteToggle() {
 showSiteToggle();
 
 var cookie_domain;
+const clearCookiesButton = document.getElementById("clear_cookies");
+if (clearCookiesButton)
+  clearCookiesButton.disabled = true;
+
 ext_api.tabs.query({
   active: true,
   currentWindow: true
@@ -81,21 +85,12 @@ ext_api.tabs.query({
     let hostname = new URL(tabs[0].url).hostname;
     cookie_domain = getCookiePermDomain(hostname);
   }
+  if (clearCookiesButton)
+    clearCookiesButton.disabled = !cookie_domain;
 });
 
-async function getActiveCookieDomain() {
-  if (cookie_domain)
-    return cookie_domain;
-  const tabs = await ext_api.tabs.query({active: true, currentWindow: true}).catch(() => []);
-  if (tabs && tabs[0] && /^http/.test(tabs[0].url)) {
-    cookie_domain = getCookiePermDomain(new URL(tabs[0].url).hostname);
-    return cookie_domain;
-  }
-  return '';
-}
-
 document.getElementById("clear_cookies").addEventListener('click', async function () {
-  const domain = await getActiveCookieDomain();
+  const domain = cookie_domain;
   const error = document.getElementById('site-switch-error');
   if (error)
     error.textContent = '';
@@ -110,7 +105,9 @@ document.getElementById("clear_cookies").addEventListener('click', async functio
       error.textContent = 'Allow access to ' + domain + ' in Safari’s extension settings to clear its cookies.';
     return;
   }
-  await ext_api.runtime.sendMessage({request: 'clear_cookies'}).catch(() => {});
+  const cleared = await ext_api.runtime.sendMessage({request: 'clear_cookies'}).catch(() => false);
+  if (!cleared && error)
+    error.textContent = 'Could not clear cookies for ' + domain + '.';
 });
 
 function showArchiveLinks() {
@@ -172,7 +169,7 @@ function getCookiePermDomain(hostname) {
   let domain = hostname.replace(/^(www|amp(html)?|m|wap)(\d)?\./, '');
   let domain_split = domain.split('.');
   let num = 2;
-  if (domain_split.length > 2 && domain.match(/(\w){2,4}\.(\w){2}$/))
+  if (domain_split.length > 2 && domain.match(/\.[a-z]{2,4}\.[a-z]{2}$/i))
     num = 3;
   domain = domain_split.slice(-num).join('.');
   return domain;

@@ -88,11 +88,13 @@ function export_options() {
     var result = JSON.stringify(items.sites_custom);
     var a = document.createElement("a");
     var file = new Blob([result], {type: "text/plain"});
-    a.href = window.URL.createObjectURL(file);
+    var url = window.URL.createObjectURL(file);
+    a.href = url;
     let date = new Date();
     let dateStr = new Date(date.getTime() - (date.getTimezoneOffset() * 60000)).toISOString().split("T")[0];
     a.download = 'bypass_paywalls_clean_custom_' + dateStr + '.txt';
     a.click();
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
   });
 }
 
@@ -175,10 +177,12 @@ function _imp() {
 function add_options() {
   var inputEls = document.querySelectorAll('#add_site input, #add_site select, #add_site textarea');
   var sites_custom = {};
+  var rawTitle = '';
   
   for (let elem of inputEls) {
     if (elem.dataset.key === 'title') {
-      var title = capitalize(elem.value.trim());
+      rawTitle = elem.value.trim();
+      var title = capitalize(rawTitle);
       if (!title)
         break;
       sites_custom[title] = {};
@@ -188,21 +192,24 @@ function add_options() {
           sites_custom[title][elem.dataset.key] = parseInt(elem.dataset.value);
       } else if (elem.value) {
         if (['block_host_perm_add', 'group'].includes(elem.dataset.key))
-          elem.value = elem.value.replace(/,{2,}/g, ',').replace(/(\s|www\.|,$)/g, '');
+          elem.value = elem.value.replace(/\s+/g, '').replace(/,{2,}/g, ',').replace(/(^|,)www\./gi, '$1').replace(/,$/, '');
         sites_custom[title][elem.dataset.key] = elem.value;
       }
     }
   }
   
   if (title && sites_custom[title]['domain']) {
-    sites_custom[title]['domain'] = sites_custom[title]['domain'].trim().replace(/(http(s)?:\/\/|\/$)/g, '').replace(/^(www|amp(html)?|m|wap)(\d)?\./, '').toLowerCase();
+    sites_custom[title]['domain'] = sites_custom[title]['domain'].trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '').replace(/^(www|amp(html)?|m|wap)(\d)?\./, '');
   }
   if (!title || !sites_custom[title]?.domain) {
     document.getElementById('status_add').textContent = 'Enter both a site title and domain to add a custom site.';
     return;
   }
-  ext_api.storage.local.get({sites_custom: {}}).then(({sites_custom: saved}) =>
-    applyCustomSettings({...saved, ...sites_custom}, 'status_add', 'Site added.', renderOptions));
+  ext_api.storage.local.get({sites_custom: {}}).then(({sites_custom: saved}) => {
+    const existingKey = Object.hasOwn(saved, rawTitle) ? rawTitle : title;
+    const entry = sites_custom[title];
+    return applyCustomSettings({...saved, [existingKey]: entry}, 'status_add', 'Site added.', renderOptions);
+  });
 }
 
 async function delete_options() {
@@ -233,19 +240,21 @@ function edit_options() {
     sites_custom: {}
   }, function (items) {
     sites_custom = items.sites_custom;
-    var edit_site = sites_custom[title];
+    var edit_site = sites_custom?.[title];
+    if (!edit_site || typeof edit_site !== 'object')
+      return;
     document.querySelector('input[data-key="title"]').value = title;
-    document.querySelector('input[data-key="domain"]').value = edit_site.domain;
+    document.querySelector('input[data-key="domain"]').value = edit_site.domain || '';
     document.querySelector('textarea[data-key="group"]').value = edit_site.group || '';
     document.querySelector('input[data-key="allow_cookies"]').checked = (edit_site.allow_cookies > 0);
     document.querySelector('input[data-key="remove_cookies"]').checked = (edit_site.remove_cookies > 0);
     document.querySelector('input[data-key="remove_cookies_select_drop"]').value = edit_site.remove_cookies_select_drop || '';
     document.querySelector('input[data-key="cs_clear_lclstrg"]').checked = (edit_site.cs_clear_lclstrg > 0);
-    document.querySelector('select[data-key="useragent"]').selectedIndex = useragent_options.indexOf(edit_site.useragent);
+    document.querySelector('select[data-key="useragent"]').selectedIndex = Math.max(0, useragent_options.indexOf(edit_site.useragent || ''));
     document.querySelector('textarea[data-key="useragent_custom"]').value = edit_site.useragent_custom || '';
-    document.querySelector('select[data-key="referer"]').selectedIndex = referer_options.indexOf(edit_site.referer);
+    document.querySelector('select[data-key="referer"]').selectedIndex = Math.max(0, referer_options.indexOf(edit_site.referer || ''));
     document.querySelector('textarea[data-key="referer_custom"]').value = edit_site.referer_custom || '';
-    document.querySelector('select[data-key="random_ip"]').selectedIndex = random_ip_options.indexOf(edit_site.random_ip);
+    document.querySelector('select[data-key="random_ip"]').selectedIndex = Math.max(0, random_ip_options.indexOf(edit_site.random_ip || ''));
     document.querySelector('input[data-key="block_js"]').checked = (edit_site.block_js > 0);
     document.querySelector('input[data-key="block_js_ext"]').checked = (edit_site.block_js_ext > 0);
     document.querySelector('input[data-key="block_js_inline"]').value = edit_site.block_js_inline || '';
@@ -262,47 +271,84 @@ function edit_options() {
     document.querySelector('input[data-key="ld_audio"]').value = edit_site.ld_audio || '';
     document.querySelector('input[data-key="nofix_msg"]').value = edit_site.nofix_msg || '';
     document.querySelector('input[data-key="add_ext_link"]').value = edit_site.add_ext_link || '';
-    document.querySelector('select[data-key="add_ext_link_type"]').selectedIndex = add_ext_link_type_options.indexOf(edit_site.add_ext_link_type);
+    document.querySelector('select[data-key="add_ext_link_type"]').selectedIndex = Math.max(0, add_ext_link_type_options.indexOf(edit_site.add_ext_link_type || ''));
     document.querySelector('input[data-key="cs_block"]').checked = (edit_site.cs_block > 0);
-    document.querySelector('textarea[data-key="cs_code"]').value = edit_site.cs_code || '';
+    document.querySelector('textarea[data-key="cs_code"]').value = typeof edit_site.cs_code === 'string'
+      ? edit_site.cs_code
+      : (edit_site.cs_code ? JSON.stringify(edit_site.cs_code) : '');
   });
+}
+
+function compareCustomVersions(left, right) {
+  const a = String(left || '').split(/[._]/).map(Number);
+  const b = String(right || '').split(/[._]/).map(Number);
+  if (a.some(Number.isNaN) || b.some(Number.isNaN))
+    return 0;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const diff = (a[i] || 0) - (b[i] || 0);
+    if (diff)
+      return Math.sign(diff);
+  }
+  return 0;
 }
 
 // request permissions for custom sites (in list only)
 async function request_permissions() {
-  if (!perm_origins?.length)
+  const statusDelete = document.getElementById('status_delete');
+  if (statusDelete)
+    statusDelete.textContent = '';
+  if (!perm_origins?.length) {
+    if (statusDelete)
+      statusDelete.textContent = 'No custom or updated domains require extra permissions.';
     return;
+  }
   var perm_custom = document.getElementById('perm-custom');
   const granted = await ext_api.permissions.request({origins: perm_origins}).catch(() => false);
-  perm_custom.innerText = granted ? 'YES' : 'NO';
+  if (granted) {
+    perm_custom.innerText = 'YES';
+    return;
+  }
+  const hasAll = await ext_api.permissions.contains({origins: perm_origins}).catch(() => false);
+  perm_custom.innerText = hasAll ? 'YES' : 'NO';
+  if (!hasAll && statusDelete)
+    statusDelete.textContent = 'Allow access in Safari’s extension settings to grant these permissions.';
 }
 
 // remove permissions for custom sites
 async function remove_permissions() {
-  if (!perm_origins?.length)
+  const statusDelete = document.getElementById('status_delete');
+  if (statusDelete)
+    statusDelete.textContent = '';
+  if (!perm_origins?.length) {
+    if (statusDelete)
+      statusDelete.textContent = 'No custom or updated domains have extra permissions.';
     return;
+  }
   var perm_custom = document.getElementById('perm-custom');
   const removed = await ext_api.permissions.remove({origins: perm_origins}).catch(() => false);
-  if (removed)
+  if (removed) {
     perm_custom.innerText = 'NO';
+  } else if (statusDelete) {
+    statusDelete.textContent = 'Revoke permissions in Safari → Settings → Extensions if needed.';
+  }
 }
 
 var perm_origins;
 // Restores checkbox input states using the preferences stored in ext_api.storage.
 function renderOptions() {
+  var custom_update = document.getElementById('custom-update');
+  if (custom_update)
+    custom_update.textContent = '';
   ext_api.storage.local.get({
     sites_custom: {},
     sites_updated: {},
     sites_custom_upd_version: ''
   }, function (items) {
-    var sites_custom = sortJson(items.sites_custom);
-    var sites_custom_domains_new = Object.values(sites_custom).filter(x => x.domain && !defaultSites_domains.includes(x.domain)).map(x => x.group ? x.group.split(',').filter(x => x).map(x => x.trim()) : x.domain).flat();
-    var sites_custom_perm_domains_new = Object.values(sites_custom).filter(x => x.block_host_perm_add).map(x => x.block_host_perm_add.split(',').filter(x => x).map(x => x.trim())).flat();
-    var sites_updated = filterObject(items.sites_updated, function (val, key) {
-      return !val.nofix
-    });
-    var sites_updated_domains_new = Object.values(sites_updated).filter(x => (x.domain && !defaultSites_domains.includes(x.domain) || x.group)).map(x => x.group ? x.group.filter(y => !defaultSites_domains.includes(y)) : x.domain).flat();
-    var sites_updated_perm_domains_new = Object.values(sites_updated).filter(x => x.block_host_perm_add).map(x => x.block_host_perm_add.split(',').filter(x => x).map(x => x.trim())).flat();
+    var rawSitesCustom = (items.sites_custom && typeof items.sites_custom === 'object' && !Array.isArray(items.sites_custom))
+      ? items.sites_custom
+      : {};
+    var sites_custom = sortJson(rawSitesCustom);
+    // Render the raw JSON editor before inspecting entries so broken JSON can always be edited.
     var sitesEl = document.getElementById('bypass_sites');
     sitesEl.innerHTML = '';
     var labelEl = document.createElement('label');
@@ -312,6 +358,14 @@ function renderOptions() {
     textareaEl.cols = 40;
     labelEl.appendChild(textareaEl);
     sitesEl.appendChild(labelEl);
+
+    var sites_custom_domains_new = Object.values(sites_custom).filter(x => x && typeof x === 'object' && typeof x.domain === 'string' && !defaultSites_domains.includes(x.domain)).map(x => typeof x.group === 'string' ? x.group.split(',').filter(x => x).map(x => x.trim()) : x.domain).flat();
+    var sites_custom_perm_domains_new = Object.values(sites_custom).filter(x => x && typeof x === 'object' && typeof x.block_host_perm_add === 'string').map(x => x.block_host_perm_add.split(',').filter(x => x).map(x => x.trim())).flat();
+    var sites_updated = filterObject(items.sites_updated || {}, function (val, key) {
+      return val && typeof val === 'object' && !val.nofix;
+    });
+    var sites_updated_domains_new = Object.values(sites_updated).filter(x => (typeof x.domain === 'string' && !defaultSites_domains.includes(x.domain)) || Array.isArray(x.group)).map(x => Array.isArray(x.group) ? x.group.filter(y => typeof y === 'string' && !defaultSites_domains.includes(y)) : x.domain).flat();
+    var sites_updated_perm_domains_new = Object.values(sites_updated).filter(x => typeof x.block_host_perm_add === 'string').map(x => x.block_host_perm_add.split(',').filter(x => x).map(x => x.trim())).flat();
     
     // add site
     var add_sitesEl = document.getElementById('add_site');
@@ -420,39 +474,40 @@ function renderOptions() {
     var optionEl;
     
     for (let key in sites_custom) {
+      let rule = sites_custom[key];
+      if (!rule || typeof rule !== 'object')
+        continue;
       optionEl = document.createElement('option');
-      let domain = sites_custom[key]['domain'];
-      let group = sites_custom[key]['group'];
-      
+      let domain = typeof rule['domain'] === 'string' ? rule['domain'] : '';
       let isDefaultSite = defaultSites_domains.includes(domain);
       optionEl.text = isDefaultSite ? '*' : '';
       optionEl.text += key;
       if (!navigator_ua_mobile) {
-        optionEl.text += ': ' + domain +
-        (sites_custom[key]['allow_cookies'] > 0 ? ' | allow_cookies' : '') +
-        (sites_custom[key]['remove_cookies'] > 0 ? ' | remove_cookies' : '') +
-        (sites_custom[key]['remove_cookies_select_drop'] ? ' | remove_cookies_select_drop' : '') +
-        (sites_custom[key]['cs_clear_lclstrg'] > 0 ? ' | cs_clear_lclstrg' : '') +
-        (sites_custom[key]['useragent'] ? ' | useragent: ' + sites_custom[key]['useragent'] : '') +
-        (sites_custom[key]['useragent_custom'] ? ' | useragent_custom' : '') +
-        (sites_custom[key]['googlebot'] > 0 ? ' | googlebot' : '') +
-        (sites_custom[key]['referer'] ? ' | referer: ' + sites_custom[key]['referer'] : '') +
-        (sites_custom[key]['referer_custom'] ? ' | referer_custom' : '') +
-        (sites_custom[key]['random_ip'] ? ' | random_ip: ' + sites_custom[key]['random_ip'] : '') +
-        ((sites_custom[key]['block_js'] > 0) ? ' | block_js' : '') +
-        ((sites_custom[key]['block_js_ext'] > 0) ? ' | block_js_ext' : '') +
-        (sites_custom[key]['block_js_inline'] ? ' | block_js_inline' : '') +
-        (sites_custom[key]['block_regex'] ? ' | block_regex' : '') +
-        (sites_custom[key]['amp_unhide'] > 0 ? ' | amp_unhide' : '') +
-        (sites_custom[key]['amp_redirect'] ? ' | amp_redirect' : '') +
-        (sites_custom[key]['ld_json'] ? ' | ld_json' : '') +
-        (sites_custom[key]['ld_json_next'] ? ' | ld_json_next' : '') +
-        (sites_custom[key]['ld_json_source'] ? ' | ld_json_source' : '') +
-        (sites_custom[key]['ld_json_url'] ? ' | ld_json_url' : '') +
-        (sites_custom[key]['ld_archive_is'] ? ' | ld_archive_is' : '') +
-        (sites_custom[key]['ld_audio'] ? ' | ld_audio' : '') +
-        (sites_custom[key]['add_ext_link'] && sites_custom[key]['add_ext_link_type'] ? ' | add_ext_link' : '') +
-        (sites_custom[key]['cs_code'] ? ' | cs_code' : '');
+        optionEl.text += ': ' + (domain || '(invalid)') +
+        (rule['allow_cookies'] > 0 ? ' | allow_cookies' : '') +
+        (rule['remove_cookies'] > 0 ? ' | remove_cookies' : '') +
+        (rule['remove_cookies_select_drop'] ? ' | remove_cookies_select_drop' : '') +
+        (rule['cs_clear_lclstrg'] > 0 ? ' | cs_clear_lclstrg' : '') +
+        (rule['useragent'] ? ' | useragent: ' + rule['useragent'] : '') +
+        (rule['useragent_custom'] ? ' | useragent_custom' : '') +
+        (rule['googlebot'] > 0 ? ' | googlebot' : '') +
+        (rule['referer'] ? ' | referer: ' + rule['referer'] : '') +
+        (rule['referer_custom'] ? ' | referer_custom' : '') +
+        (rule['random_ip'] ? ' | random_ip: ' + rule['random_ip'] : '') +
+        ((rule['block_js'] > 0) ? ' | block_js' : '') +
+        ((rule['block_js_ext'] > 0) ? ' | block_js_ext' : '') +
+        (rule['block_js_inline'] ? ' | block_js_inline' : '') +
+        (rule['block_regex'] ? ' | block_regex' : '') +
+        (rule['amp_unhide'] > 0 ? ' | amp_unhide' : '') +
+        (rule['amp_redirect'] ? ' | amp_redirect' : '') +
+        (rule['ld_json'] ? ' | ld_json' : '') +
+        (rule['ld_json_next'] ? ' | ld_json_next' : '') +
+        (rule['ld_json_source'] ? ' | ld_json_source' : '') +
+        (rule['ld_json_url'] ? ' | ld_json_url' : '') +
+        (rule['ld_archive_is'] ? ' | ld_archive_is' : '') +
+        (rule['ld_audio'] ? ' | ld_audio' : '') +
+        (rule['add_ext_link'] && rule['add_ext_link_type'] ? ' | add_ext_link' : '') +
+        (rule['cs_code'] ? ' | cs_code' : '');
       }
       optionEl.value = key;
       selectEl.add(optionEl);
@@ -486,15 +541,16 @@ function renderOptions() {
     }
 
     var sites_custom_upd_version = items.sites_custom_upd_version;
-    if (sites_custom['###_remove_sites'] && sites_custom['###_remove_sites'].cs_code) {
+    if (typeof sites_custom['###_remove_sites']?.cs_code === 'string') {
       let custom_version = '';
       let match = sites_custom['###_remove_sites'].cs_code.split(/,\s*/).filter(x => x.match(/^###_custom_/));
       if (match.length)
         custom_version = match[0].replace('###_custom_', '');
-      if (custom_version < sites_custom_upd_version) {
-        var custom_update = document.getElementById('custom-update');
-        custom_update.style = 'font-weight: bold; color: red; margin: 20px 0px;';
-        custom_update.innerText = 'Custom sites updated (import from local/online)!\r\n';
+      if (custom_version && sites_custom_upd_version && compareCustomVersions(custom_version, sites_custom_upd_version) < 0) {
+        if (custom_update) {
+          custom_update.style = 'font-weight: bold; color: red; margin: 20px 0px;';
+          custom_update.innerText = 'Custom sites updated (import from local/online)!\r\n';
+        }
       }
     }
   });
@@ -517,17 +573,19 @@ function handleSearch() {
   ext_api.storage.local.get({
     sites_custom: {}
   }, function (items) {
-    let sites_custom = items.sites_custom;
+    let sites_custom = items.sites_custom || {};
     let grouped_sites = filterObject(sites_custom, function (val, key) {
-      return val.group
+      return val && typeof val.domain === 'string' && typeof val.group === 'string';
     }, function (val, key) {
-      return [val.domain, val.group.split(',')]
+      return [val.domain, val.group.split(',').map(x => x.trim())];
     });
     for (let item of listItems) {
-      let itemDomain = sites_custom[item.value].domain;
+      let rule = sites_custom[item.value];
+      let itemDomain = typeof rule?.domain === 'string' ? rule.domain : '';
       let itemText = item.value.toLowerCase();
       let itemGroup = itemDomain ? grouped_sites[itemDomain] : '';
-      if (itemText.includes(search) || (itemDomain.includes(search) || (itemGroup && itemGroup.includes(search))))
+      let groupMatched = Array.isArray(itemGroup) && itemGroup.some(domain => domain.includes(search));
+      if (itemText.includes(search) || itemDomain.includes(search) || groupMatched)
         item.style.display = 'block';
       else
         item.style.display = 'none';
