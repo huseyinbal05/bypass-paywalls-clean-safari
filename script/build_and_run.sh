@@ -162,35 +162,53 @@ scratch="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/bpc-safari.XXXXXXXX")"
 signing_identity="${BPC_SIGNING_IDENTITY:-}"
 installed_requirement=""
 if [[ -z "${BPC_SIGNING_IDENTITY+x}" && "$mode" == "install" ]]; then
+  installed_cert_sha1=""
   if [[ -e "$launch_app" ]]; then
     installed_signature="$(/usr/bin/codesign -dvv "$launch_app" 2>&1 || true)"
     if [[ "$installed_signature" == *"code object is not signed at all"* ]]; then
       installed_requirement=""
-    elif [[ "$installed_signature" != *$'\n'Signature=adhoc$'\n'* ]]; then
+    elif ! printf '%s\n' "$installed_signature" | /usr/bin/grep -qx 'Signature=adhoc'; then
       installed_requirement="$(/usr/bin/codesign -d -r- "$launch_app" 2>&1 | /usr/bin/sed -n 's/^designated => //p' || true)"
       if [[ -z "$installed_requirement" ]]; then
         printf 'ERROR:Could not read the installed app’s signing requirement.\n' >&2
         exit 1
       fi
+      /usr/bin/codesign -d --extract-certificates="$scratch/installed-cert-" "$launch_app" >/dev/null 2>&1 || true
+      if [[ -f "$scratch/installed-cert-0" ]]; then
+        installed_cert_sha1="$(/usr/bin/shasum -a 1 "$scratch/installed-cert-0" 2>/dev/null | /usr/bin/awk '{print $1}' | /usr/bin/tr '[:lower:]' '[:upper:]' || true)"
+      fi
     fi
   fi
 
   dev_identities=()
+  cn_match=""
   identity_pattern='([0-9A-Fa-f]{40})[[:space:]]+"([^"]+)"'
   while IFS= read -r line; do
     if [[ "$line" =~ $identity_pattern ]]; then
-      if [[ "${BASH_REMATCH[2]}" == "Apple Development:"* ]]; then
-        dev_identities+=("${BASH_REMATCH[1]}")
+      candidate_hash="$(printf '%s' "${BASH_REMATCH[1]}" | /usr/bin/tr '[:lower:]' '[:upper:]')"
+      candidate_name="${BASH_REMATCH[2]}"
+      if [[ "$candidate_name" == "Apple Development:"* ]]; then
+        dev_identities+=("$candidate_hash")
       fi
-      if [[ -n "$installed_requirement" && "$installed_requirement" == *"certificate leaf[subject.CN] = \"${BASH_REMATCH[2]}\""* ]]; then
-        signing_identity="${BASH_REMATCH[1]}"
+      if [[ -n "$installed_cert_sha1" && "$candidate_hash" == "$installed_cert_sha1" ]]; then
+        signing_identity="$candidate_hash"
         break
+      fi
+      if [[ -z "$cn_match" && -n "$installed_requirement" && "$installed_requirement" == *"certificate leaf[subject.CN] = \"$candidate_name\""* ]]; then
+        cn_match="$candidate_hash"
       fi
     fi
   done < <(/usr/bin/security find-identity -v -p codesigning 2>/dev/null || true)
 
-  if [[ -z "$installed_requirement" && -z "$signing_identity" && ${#dev_identities[@]} -eq 1 ]]; then
-    signing_identity="${dev_identities[0]}"
+  if [[ -z "$signing_identity" && -z "$installed_cert_sha1" && -n "$cn_match" ]]; then
+    signing_identity="$cn_match"
+  fi
+  if [[ -z "$installed_requirement" && -z "$signing_identity" ]]; then
+    if [[ ${#dev_identities[@]} -eq 1 ]]; then
+      signing_identity="${dev_identities[0]}"
+    elif [[ ${#dev_identities[@]} -gt 1 ]]; then
+      printf 'WARNING:Multiple Apple Development certificates found in Keychain; building ad-hoc. Set BPC_SIGNING_IDENTITY=<40-char hash> (from `security find-identity -v -p codesigning`) to enable in-app updates.\n' >&2
+    fi
   fi
   if [[ -n "$installed_requirement" && -z "$signing_identity" ]]; then
     printf 'ERROR:The installed app is signed, but its signing identity was not found in Keychain.\n' >&2

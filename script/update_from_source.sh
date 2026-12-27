@@ -295,22 +295,38 @@ fi
 installed_signature="$(/usr/bin/codesign -dvv "$launch_app" 2>&1 || true)"
 installed_requirement=""
 signing_identity="-"
-if [[ "$installed_signature" != *$'\n'Signature=adhoc$'\n'* && "$installed_signature" != *"code object is not signed at all"* ]]; then
+if [[ "$installed_signature" != *"code object is not signed at all"* ]] &&
+    ! printf '%s\n' "$installed_signature" | /usr/bin/grep -qx 'Signature=adhoc'; then
   installed_requirement="$(/usr/bin/codesign -d -r- "$launch_app" 2>&1 | /usr/bin/sed -n 's/^designated => //p' || true)"
   if [[ -z "$installed_requirement" ]]; then
     printf 'ERROR:Could not read the installed app’s signing requirement.\n' >&2
     exit 1
   fi
+  installed_cert_sha1=""
+  /usr/bin/codesign -d --extract-certificates="$scratch/installed-cert-" "$launch_app" >/dev/null 2>&1 || true
+  if [[ -f "$scratch/installed-cert-0" ]]; then
+    installed_cert_sha1="$(/usr/bin/shasum -a 1 "$scratch/installed-cert-0" 2>/dev/null | /usr/bin/awk '{print $1}' | /usr/bin/tr '[:lower:]' '[:upper:]' || true)"
+  fi
+
   signing_identity=""
+  cn_match=""
   identity_pattern='([0-9A-Fa-f]{40})[[:space:]]+"([^"]+)"'
   while IFS= read -r line; do
     if [[ "$line" =~ $identity_pattern ]]; then
-      if [[ "$installed_requirement" == *"certificate leaf[subject.CN] = \"${BASH_REMATCH[2]}\""* ]]; then
-        signing_identity="${BASH_REMATCH[1]}"
+      candidate_hash="$(printf '%s' "${BASH_REMATCH[1]}" | /usr/bin/tr '[:lower:]' '[:upper:]')"
+      candidate_name="${BASH_REMATCH[2]}"
+      if [[ -n "$installed_cert_sha1" && "$candidate_hash" == "$installed_cert_sha1" ]]; then
+        signing_identity="$candidate_hash"
         break
+      fi
+      if [[ -z "$cn_match" && "$installed_requirement" == *"certificate leaf[subject.CN] = \"$candidate_name\""* ]]; then
+        cn_match="$candidate_hash"
       fi
     fi
   done < <(/usr/bin/security find-identity -v -p codesigning 2>/dev/null || true)
+  if [[ -z "$signing_identity" && -z "$installed_cert_sha1" && -n "$cn_match" ]]; then
+    signing_identity="$cn_match"
+  fi
   if [[ -z "$signing_identity" ]]; then
     printf 'ERROR:The installed app is signed, but its signing identity was not found in Keychain.\n' >&2
     exit 1
