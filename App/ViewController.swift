@@ -23,6 +23,8 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
     private var isWebViewLoaded = false
     private var hasAutoChecked = false
     private var autoApplyPending = false
+    private let preUpdateBuildKey = "bpcPreUpdateBuild"
+    private var didJustUpdate = false
     private var runningProcess: Process?
     private var checkObserver: NSObjectProtocol?
     private var runUpdateObserver: NSObjectProtocol?
@@ -37,6 +39,11 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
 
     override func viewDidLoad() {
         super.viewDidLoad()
+
+        if let previousBuild = UserDefaults.standard.string(forKey: preUpdateBuildKey) {
+            UserDefaults.standard.removeObject(forKey: preUpdateBuildKey)
+            didJustUpdate = (previousBuild != installedBuild)
+        }
 
         updateMode = detectUpdateMode()
 
@@ -53,7 +60,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.handleUpdateAction()
+            self?.handleUpdateAction(forceCheck: true)
         }
 
         runUpdateObserver = NotificationCenter.default.addObserver(
@@ -194,7 +201,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         }
     }
 
-    private func handleUpdateAction() {
+    private func handleUpdateAction(forceCheck: Bool = false) {
         guard !isBusy else { return }
 
         switch updateMode {
@@ -214,7 +221,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
             break
         }
 
-        if updateAvailable {
+        if !forceCheck && updateAvailable {
             runUpdater(mode: "--apply")
         } else {
             runUpdater(mode: "--check")
@@ -318,9 +325,11 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
 
+        let currentInstalledVersion = self.installedVersion
+        let ioQueue = DispatchQueue(label: "org.bpc.safari.updater.io")
+        var ioClosed = false
         var stdoutBuffer = Data()
         var stderrBuffer = Data()
-        let stateLock = NSLock()
         var readyToSwap = false
         var detectedAppUpdate = false
         var checkResult: (available: Bool, installed: String, remote: String)?
@@ -336,81 +345,83 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
                 }
             } else if line.hasPrefix("UP_TO_DATE:") {
                 let parts = line.split(separator: ":", omittingEmptySubsequences: false)
-                let version = parts.count > 1 ? String(parts[1]) : self.installedVersion
-                stateLock.lock()
+                let version = parts.count > 1 ? String(parts[1]) : currentInstalledVersion
                 checkResult = (false, version, version)
-                stateLock.unlock()
             } else if line.hasPrefix("UPDATE_AVAILABLE:") {
                 let parts = line.split(separator: ":", omittingEmptySubsequences: false)
-                let installed = parts.count > 1 ? String(parts[1]) : self.installedVersion
-                let remote = parts.count > 2 ? String(parts[2]) : self.installedVersion
-                stateLock.lock()
+                let installed = parts.count > 1 ? String(parts[1]) : currentInstalledVersion
+                let remote = parts.count > 2 ? String(parts[2]) : currentInstalledVersion
                 checkResult = (true, installed, remote)
-                stateLock.unlock()
             } else if line == "APP_UPDATE_AVAILABLE" {
-                stateLock.lock()
                 detectedAppUpdate = true
-                stateLock.unlock()
             } else if line == "READY_TO_SWAP" {
-                stateLock.lock()
                 readyToSwap = true
-                stateLock.unlock()
             }
         }
 
         stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            guard !chunk.isEmpty else { return }
-            stateLock.lock()
-            stdoutBuffer.append(chunk)
-            var lines: [String] = []
-            while let nlIndex = stdoutBuffer.firstIndex(of: 0x0A) {
-                let lineData = stdoutBuffer.subdata(in: stdoutBuffer.startIndex..<nlIndex)
-                stdoutBuffer.removeSubrange(stdoutBuffer.startIndex...nlIndex)
-                if let line = String(data: lineData, encoding: .utf8) {
-                    lines.append(line.trimmingCharacters(in: .whitespacesAndNewlines))
+            ioQueue.sync {
+                guard !ioClosed else { return }
+                let chunk = handle.availableData
+                guard !chunk.isEmpty else {
+                    handle.readabilityHandler = nil
+                    return
                 }
-            }
-            stateLock.unlock()
-            for line in lines where !line.isEmpty {
-                processStdoutLine(line)
+                stdoutBuffer.append(chunk)
+                var lines: [String] = []
+                while let nlIndex = stdoutBuffer.firstIndex(of: 0x0A) {
+                    let lineData = stdoutBuffer.subdata(in: stdoutBuffer.startIndex..<nlIndex)
+                    stdoutBuffer.removeSubrange(stdoutBuffer.startIndex...nlIndex)
+                    if let line = String(data: lineData, encoding: .utf8) {
+                        lines.append(line.trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
+                }
+                for line in lines where !line.isEmpty {
+                    processStdoutLine(line)
+                }
             }
         }
 
         stderrPipe.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            guard !chunk.isEmpty else { return }
-            stateLock.lock()
-            stderrBuffer.append(chunk)
-            stateLock.unlock()
+            ioQueue.sync {
+                guard !ioClosed else { return }
+                let chunk = handle.availableData
+                guard !chunk.isEmpty else {
+                    handle.readabilityHandler = nil
+                    return
+                }
+                stderrBuffer.append(chunk)
+            }
         }
 
         process.terminationHandler = { [weak self] proc in
-            stdoutPipe.fileHandleForReading.readabilityHandler = nil
-            stderrPipe.fileHandleForReading.readabilityHandler = nil
+            var stderrText = ""
+            var finalReady = false
+            var finalAppUpdate = false
+            var finalCheck: (available: Bool, installed: String, remote: String)?
 
-            let remainingOut = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-            let remainingErr = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+            ioQueue.sync {
+                ioClosed = true
+                stdoutPipe.fileHandleForReading.readabilityHandler = nil
+                stderrPipe.fileHandleForReading.readabilityHandler = nil
 
-            stateLock.lock()
-            stdoutBuffer.append(remainingOut)
-            stderrBuffer.append(remainingErr)
-            let trailingOut = String(data: stdoutBuffer, encoding: .utf8) ?? ""
-            let stderrText = String(data: stderrBuffer, encoding: .utf8) ?? ""
-            stateLock.unlock()
+                stdoutBuffer.append(stdoutPipe.fileHandleForReading.readDataToEndOfFile())
+                stderrBuffer.append(stderrPipe.fileHandleForReading.readDataToEndOfFile())
 
-            for rawLine in trailingOut.split(separator: "\n") {
-                let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !line.isEmpty {
-                    processStdoutLine(line)
+                let trailingOut = String(data: stdoutBuffer, encoding: .utf8) ?? ""
+                stderrText = String(data: stderrBuffer, encoding: .utf8) ?? ""
+
+                for rawLine in trailingOut.split(separator: "\n") {
+                    let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !line.isEmpty {
+                        processStdoutLine(line)
+                    }
                 }
-            }
 
-            stateLock.lock()
-            let finalReady = readyToSwap
-            let finalAppUpdate = detectedAppUpdate
-            let finalCheck = checkResult
-            stateLock.unlock()
+                finalReady = readyToSwap
+                finalAppUpdate = detectedAppUpdate
+                finalCheck = checkResult
+            }
 
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -421,6 +432,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
 
                 if proc.terminationStatus == 0 {
                     if isApplying && finalReady {
+                        UserDefaults.standard.set(self.installedBuild, forKey: self.preUpdateBuildKey)
                         self.pushUIState([
                             "status": "Installing update and relaunching…",
                             "statusKind": "success"
@@ -460,11 +472,18 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
                         } else {
                             self.updateAvailable = false
                             self.availableRemoteVersion = nil
+                            let statusMessage: String
+                            if self.didJustUpdate {
+                                self.didJustUpdate = false
+                                statusMessage = "Updated to version \(finalCheck.installed). Quit and reopen Safari (⌘Q) if it still shows the previous version." + appNote
+                            } else {
+                                statusMessage = "You’re up to date (version \(finalCheck.installed))." + appNote
+                            }
                             self.pushUIState([
                                 "buttonTitle": "Check for Updates…",
                                 "buttonEnabled": true,
                                 "preferencesEnabled": true,
-                                "status": "You’re up to date (version \(finalCheck.installed))." + appNote,
+                                "status": statusMessage,
                                 "statusKind": "success"
                             ])
                         }
