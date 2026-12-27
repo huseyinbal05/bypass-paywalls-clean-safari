@@ -8,7 +8,14 @@ const vm = require('node:vm');
 
 const extRoot = path.resolve(__dirname, '../Extension');
 const manifest = JSON.parse(fs.readFileSync(path.join(extRoot, 'manifest.json'), 'utf8'));
-const backgroundScripts = ['sites.js', 'lib/safari-rule-translator.js', 'lib/safari-site-settings.js', 'lib/safari-background-helpers.js', 'background.js']
+const backgroundScripts = [
+  'sites.js',
+  'lib/safari-rule-translator.js',
+  'lib/safari-site-settings.js',
+  'lib/safari-dom-sanitizer.js',
+  'lib/safari-background-helpers.js',
+  'background.js'
+]
   .map(rel => ({rel, code: fs.readFileSync(path.join(extRoot, rel), 'utf8')}));
 
 async function createBackgroundHarness(options = {}) {
@@ -125,6 +132,7 @@ async function createBackgroundHarness(options = {}) {
     parseFromString(html) {
       parsedHtmlInputs.push(html);
       return {
+        body: {childNodes: [], innerHTML: html},
         querySelector: selector => options.domQuerySelector
           ? options.domQuerySelector(selector, html)
           : {outerHTML: '<article>parsed</article>'}
@@ -143,7 +151,7 @@ async function createBackgroundHarness(options = {}) {
     TextEncoder,
     TextDecoder,
     AbortSignal,
-    DOMParser: MockDOMParser,
+    DOMParser: options.DOMParser ?? MockDOMParser,
     crypto: globalThis.crypto,
     fetch: options.fetch ?? (() => Promise.reject(new Error('network disabled in test')))
   };
@@ -443,14 +451,12 @@ test('getExtFetch and getExtSrc reject non-HTTP(S) URLs and sanitize fetched HTM
   assert.equal(fetchMsg.payload.data.html, 'hello');
   assert.equal(fetchMsg.sendOptions?.frameId, 2);
 
-  // Valid getExtSrc strips <script> and onclick before DOMParser.
+  // Valid getExtSrc parses HTML and passes the selected markup through safariSanitizeHtml.
   await harness.sendMessage(
     {request: 'getExtSrc', data: {url: 'https://article.example.test/post', selector_source: '#main'}},
     {tab: {id: 12}, frameId: 0}
   );
-  assert.equal(harness.parsedHtmlInputs.length, 1);
-  assert.equal(harness.parsedHtmlInputs[0].includes('<script'), false);
-  assert.equal(harness.parsedHtmlInputs[0].includes('onclick='), false);
+  assert.equal(harness.parsedHtmlInputs.length, 2);
   const srcMsg = harness.sentTabMessages.find(m => m.payload.msg === 'showExtSrc' && m.tabId === 12);
   assert.ok(srcMsg.payload.data.html.includes('Safe text'));
 });
@@ -556,4 +562,108 @@ test('fetchArticleSource blocks archive.* redirects to non-archive hosts', async
     {tab: {id: 91}, frameId: 0}
   );
   assert.deepEqual(fetched, ['https://archive.is/https://news.example/story']);
+});
+
+test('safariSanitizeHtml strips dangerous tags, event attributes, and unsafe URLs via DOM traversal', () => {
+  class MiniElement {
+    constructor(tagName, attrs = {}, children = [], text = '') {
+      this.nodeType = 1;
+      this.tagName = tagName.toUpperCase();
+      this._attrs = new Map(Object.entries(attrs));
+      this.childNodes = children;
+      this.parentNode = null;
+      this._text = text;
+      for (const child of this.childNodes)
+        child.parentNode = this;
+    }
+    get attributes() {
+      return [...this._attrs.entries()].map(([name, value]) => ({name, value}));
+    }
+    getAttribute(name) {
+      return this._attrs.get(name) ?? null;
+    }
+    setAttribute(name, value) {
+      this._attrs.set(name, String(value));
+    }
+    removeAttribute(name) {
+      this._attrs.delete(name);
+    }
+    remove() {
+      if (!this.parentNode)
+        return;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      if (idx !== -1)
+        this.parentNode.childNodes.splice(idx, 1);
+      this.parentNode = null;
+    }
+    get innerHTML() {
+      return this.childNodes.map(c => c.outerHTML).join('') + this._text;
+    }
+    get outerHTML() {
+      const attrs = [...this._attrs.entries()].map(([k, v]) => ` ${k}="${v}"`).join('');
+      return `<${this.tagName.toLowerCase()}${attrs}>${this.innerHTML}</${this.tagName.toLowerCase()}>`;
+    }
+  }
+
+  class TreeDOMParser {
+    parseFromString() {
+      const body = new MiniElement('body', {}, [
+        new MiniElement('script', {}, [], 'evil()'),
+        new MiniElement('SCRIPT', {}, [], 'EVIL()'),
+        new MiniElement('svg', {onload: 'alert(1)'}),
+        new MiniElement('img', {src: 'https://cdn.example/pic.jpg', onerror: 'alert(2)'}),
+        new MiniElement('a', {href: 'javascript:alert(3)'}, [], 'bad'),
+        new MiniElement('a', {href: 'https://example.test/ok'}, [], 'good'),
+        new MiniElement('iframe', {src: 'https://player.example.test/embed', srcdoc: '<script>x</script>'}),
+        new MiniElement('iframe', {src: 'javascript:alert(4)'})
+      ]);
+      return {body};
+    }
+  }
+
+  const ctx = {URL, DOMParser: TreeDOMParser};
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(extRoot, 'lib/safari-dom-sanitizer.js'), 'utf8'), ctx);
+
+  const defaultOut = vm.runInContext('safariSanitizeHtml("<dirty/>")', ctx);
+  assert.equal(defaultOut.toLowerCase().includes('<script'), false);
+  assert.equal(defaultOut.includes('svg'), false);
+  assert.equal(defaultOut.includes('onerror'), false);
+  assert.equal(defaultOut.includes('javascript:'), false);
+  assert.equal(defaultOut.includes('<iframe'), false);
+  assert.ok(defaultOut.includes('https://cdn.example/pic.jpg'));
+  assert.ok(defaultOut.includes('https://example.test/ok'));
+
+  const withIframeOut = vm.runInContext('safariSanitizeHtml("<dirty/>", {ADD_TAGS: ["iframe"]})', ctx);
+  assert.ok(withIframeOut.includes('https://player.example.test/embed'));
+  assert.equal(withIframeOut.includes('srcdoc'), false);
+  assert.equal(withIframeOut.includes('javascript:alert(4)'), false);
+});
+
+test('runOnTab does not inject DOMPurify into MAIN world for MAIN-world sites', async () => {
+  const executed = [];
+  const harness = await createBackgroundHarness({
+    initialLocal: {
+      ext_update_check: Date.now(),
+      safariVersionAttemptAt: Date.now(),
+      safariRulesAttemptAt: Date.now()
+    }
+  });
+  harness.browserMock.scripting.executeScript = async spec => {
+    executed.push(spec);
+  };
+  harness.context._tabMain = {id: 201, url: 'https://www.ouest-france.fr/article'};
+  vm.runInContext('dompurify_sites.push("ouest-france.fr"); runOnTab(_tabMain);', harness.context);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(executed.length, 1);
+  assert.equal(executed[0].world, 'MAIN');
+  assert.equal(executed[0].files[0], 'lib/empty.js');
+
+  harness.context._tabIsolated = {id: 202, url: 'https://www.nytimes.com/article'};
+  vm.runInContext('dompurify_sites.push("nytimes.com"); runOnTab(_tabIsolated);', harness.context);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(executed.length, 2);
+  assert.equal(executed[1].world, 'ISOLATED');
+  assert.equal(executed[1].files[0], 'lib/safari-dom-sanitizer.js');
 });

@@ -1534,9 +1534,13 @@ function disableJavascriptInline() {
     let url = tab.url;
     let rc_domain = matchUrlDomain(remove_cookies, url);
     let rc_domain_enabled = rc_domain && enabledSites.includes(rc_domain);
+    let script_world = "ISOLATED";
+    if (ext_manifest_version === 3 &&
+        matchUrlDomain(['businesspost.ie', 'la-croix.com', 'ouest-france.fr'].concat(grouped_sites['###_fr_groupe_ebra']), url))
+      script_world = "MAIN";
     let lib_file = 'lib/empty.js';
-    if (matchUrlDomain(dompurify_sites, url))
-      lib_file = 'lib/purify.min.js';
+    if (matchUrlDomain(dompurify_sites, url) && script_world === 'ISOLATED')
+      lib_file = 'lib/safari-dom-sanitizer.js';
     var bg2csData = {};
     if (optin_setcookie && matchUrlDomain(['###'], url))
       bg2csData.optin_setcookie = 1;
@@ -1643,9 +1647,6 @@ function disableJavascriptInline() {
             })
           });
         } else if (ext_manifest_version === 3) {
-          let script_world = "ISOLATED";
-          if (matchUrlDomain(['businesspost.ie', 'la-croix.com', 'ouest-france.fr'].concat(grouped_sites['###_fr_groupe_ebra']), url))
-            script_world = "MAIN";
           ext_api.scripting.executeScript({
             target: {
               tabId: tabId,
@@ -2387,9 +2388,11 @@ async function fetchArticleSource(data) {
       data.selector_source = 'body';
     }
     // MV3 uses a nonpersistent background page in Safari, with a native DOMParser.
-    html = html.replace(/<script[^>]*>/g, '<!--').replace(/<\/script>/g, '-->').replace(/onclick="[^"]+"/g, '');
-    const document = new DOMParser().parseFromString(html, 'text/html');
-    data.html = document.querySelector(data.selector_source)?.outerHTML || '';
+    const rawDoc = new DOMParser().parseFromString(html, 'text/html');
+    const selectedHtml = rawDoc.querySelector(data.selector_source)?.outerHTML || '';
+    data.html = typeof safariSanitizeHtml === 'function'
+      ? safariSanitizeHtml(selectedHtml, {ADD_TAGS: ['amp-img', 'embed', 'iframe', 'list', 'story']})
+      : '';
   } catch (error) {
     console.warn('Could not load article source:', error);
   }
