@@ -57,6 +57,7 @@ test('background.html loads Safari helpers before background.js', () => {
     'sites.js',
     'lib/safari-rule-translator.js',
     'lib/safari-site-settings.js',
+    'lib/safari-dom-sanitizer.js',
     'lib/safari-background-helpers.js'
   ]) {
     const idx = scripts.indexOf(helper);

@@ -8,7 +8,14 @@ const vm = require('node:vm');
 
 const extRoot = path.resolve(__dirname, '../Extension');
 const manifest = JSON.parse(fs.readFileSync(path.join(extRoot, 'manifest.json'), 'utf8'));
-const backgroundScripts = ['sites.js', 'lib/safari-rule-translator.js', 'lib/safari-site-settings.js', 'lib/safari-background-helpers.js', 'background.js']
+const backgroundScripts = [
+  'sites.js',
+  'lib/safari-rule-translator.js',
+  'lib/safari-site-settings.js',
+  'lib/safari-dom-sanitizer.js',
+  'lib/safari-background-helpers.js',
+  'background.js'
+]
   .map(rel => ({rel, code: fs.readFileSync(path.join(extRoot, rel), 'utf8')}));
 
 async function createBackgroundHarness(options = {}) {
@@ -31,6 +38,7 @@ async function createBackgroundHarness(options = {}) {
     registeredScripts.push(...specs);
   });
 
+  const cookieGetCalls = [];
   const browserMock = {
     runtime: {
       getManifest: () => manifest,
@@ -106,8 +114,11 @@ async function createBackgroundHarness(options = {}) {
     },
     permissions: {contains: async () => false},
     cookies: {
-      getAllCookieStores: async () => [],
-      getAll: async () => [],
+      getAllCookieStores: async () => options.cookieStores ?? [],
+      getAll: async query => {
+        cookieGetCalls.push(query);
+        return options.cookies ?? [];
+      },
       remove: async () => {}
     },
     action: {
@@ -121,6 +132,7 @@ async function createBackgroundHarness(options = {}) {
     parseFromString(html) {
       parsedHtmlInputs.push(html);
       return {
+        body: {childNodes: [], innerHTML: html},
         querySelector: selector => options.domQuerySelector
           ? options.domQuerySelector(selector, html)
           : {outerHTML: '<article>parsed</article>'}
@@ -139,7 +151,7 @@ async function createBackgroundHarness(options = {}) {
     TextEncoder,
     TextDecoder,
     AbortSignal,
-    DOMParser: MockDOMParser,
+    DOMParser: options.DOMParser ?? MockDOMParser,
     crypto: globalThis.crypto,
     fetch: options.fetch ?? (() => Promise.reject(new Error('network disabled in test')))
   };
@@ -156,20 +168,21 @@ async function createBackgroundHarness(options = {}) {
     assert.ok(messageListener, 'background.js must register a runtime.onMessage listener');
     return new Promise((resolve, reject) => {
       let settled = false;
-      const ret = messageListener(message, sender, response => {
+      let timer = null;
+      const finish = (fn, value) => {
+        if (settled)
+          return;
         settled = true;
-        resolve(response);
-      });
+        if (timer !== null)
+          clearTimeout(timer);
+        fn(value);
+      };
+      const ret = messageListener(message, sender, response => finish(resolve, response));
       if (ret !== true) {
-        setImmediate(() => {
-          if (!settled)
-            resolve(undefined);
-        });
+        setImmediate(() => finish(resolve, undefined));
+      } else {
+        timer = setTimeout(() => finish(reject, new Error(`Timed out waiting for response to ${message.request}`)), 2000);
       }
-      setTimeout(() => {
-        if (!settled && ret === true)
-          reject(new Error(`Timed out waiting for response to ${message.request}`));
-      }, 2000);
     });
   }
 
@@ -184,6 +197,7 @@ async function createBackgroundHarness(options = {}) {
     sentTabMessages,
     executedScripts,
     parsedHtmlInputs,
+    cookieGetCalls,
     sendMessage
   };
 }
@@ -264,6 +278,7 @@ test('syncEarlySiteScript manages excludeMatches and falls back when registratio
   );
   assert.equal(disabledRes.ok, true);
   assert.equal(harness.getRegisteredScripts().length, 0);
+  assert.ok(vm.runInContext('defaultSites["New York Post"].cs_param', harness.context));
 
   // When registerContentScripts rejects, fallback injects contentScript_once_var.js at tab load.
   const fallbackHarness = await createBackgroundHarness({
@@ -278,6 +293,28 @@ test('syncEarlySiteScript manages excludeMatches and falls back when registratio
   assert.equal(fallbackHarness.executedScripts[0].target.tabId, 42);
   assert.deepEqual(Array.from(fallbackHarness.executedScripts[0].files), ['contentScript_once_var.js']);
   assert.equal(fallbackHarness.executedScripts[0].world, 'MAIN');
+
+  // If re-registration fails after unregistering, earlyScriptMatches must reset to [] so fallback still runs.
+  let throwOnRegister = false;
+  const partialFailureHarness = await createBackgroundHarness({
+    initialLocal: {sites_excluded: ['sub.lepoint.fr']},
+    registerContentScripts: async specs => {
+      if (throwOnRegister)
+        throw new Error('re-register failed');
+      partialFailureHarness.getRegisteredScripts().push(...specs);
+    }
+  });
+  throwOnRegister = true;
+  await partialFailureHarness.sendMessage(
+    {request: 'save_excluded_site_settings', entries: []},
+    {url: partialFailureHarness.browserMock.runtime.getURL('options/options_excluded.html')}
+  );
+  assert.equal(partialFailureHarness.getRegisteredScripts().length, 0);
+  assert.deepEqual(Array.from(vm.runInContext('earlyScriptMatches', partialFailureHarness.context)), []);
+  partialFailureHarness.context._testTab = {id: 55, url: 'https://www.lepoint.fr/article.html'};
+  vm.runInContext('runEarlySiteScriptFallback(_testTab)', partialFailureHarness.context);
+  assert.equal(partialFailureHarness.executedScripts.length, 1);
+  assert.equal(partialFailureHarness.executedScripts[0].target.tabId, 55);
 });
 
 test('message handlers enforce extension-page sender validation', async () => {
@@ -414,14 +451,219 @@ test('getExtFetch and getExtSrc reject non-HTTP(S) URLs and sanitize fetched HTM
   assert.equal(fetchMsg.payload.data.html, 'hello');
   assert.equal(fetchMsg.sendOptions?.frameId, 2);
 
-  // Valid getExtSrc strips <script> and onclick before DOMParser.
+  // Valid getExtSrc parses HTML and passes the selected markup through safariSanitizeHtml.
   await harness.sendMessage(
     {request: 'getExtSrc', data: {url: 'https://article.example.test/post', selector_source: '#main'}},
     {tab: {id: 12}, frameId: 0}
   );
-  assert.equal(harness.parsedHtmlInputs.length, 1);
-  assert.equal(harness.parsedHtmlInputs[0].includes('<script'), false);
-  assert.equal(harness.parsedHtmlInputs[0].includes('onclick='), false);
+  assert.equal(harness.parsedHtmlInputs.length, 2);
   const srcMsg = harness.sentTabMessages.find(m => m.payload.msg === 'showExtSrc' && m.tabId === 12);
   assert.ok(srcMsg.payload.data.html.includes('Safe text'));
+});
+
+test('set_rules guards nofix splice, tracks redefined custom group titles, and removes excluded duplicates', async () => {
+  const harness = await createBackgroundHarness({
+    initialLocal: {
+      sites_excluded: ['nypost.com'],
+      sites_custom: {
+        'Custom DPG': {
+          domain: '###_nl_dpg_media',
+          group: 'demorgen.be,parool.nl',
+          block_regex: '(invalid|unclosed'
+        }
+      }
+    },
+    declarativeNetRequest: undefined
+  });
+
+  // nypost.com must be completely absent from enabledSites when excluded.
+  assert.equal(vm.runInContext('enabledSites.includes("nypost.com")', harness.context), false);
+
+  // Guarded nofix splice must not drop the last enabled site when the nofix domain is excluded.
+  const beforeLen = vm.runInContext('enabledSites.length', harness.context);
+  const lastSite = vm.runInContext('enabledSites[enabledSites.length - 1]', harness.context);
+  await vm.runInContext(`set_rules({"Test": "nypost.com"}, {"Test": {domain: "nypost.com", group: ["nypost.com"], nofix: 1}}, {}, false)`, harness.context);
+  assert.equal(vm.runInContext('enabledSites.length', harness.context), beforeLen);
+  assert.equal(vm.runInContext('enabledSites[enabledSites.length - 1]', harness.context), lastSite);
+  // Check redefining a default group assigns customSiteTitle on generated rules.
+  const customHarness = await createBackgroundHarness();
+  const customRes = await customHarness.sendMessage(
+    {
+      request: 'save_custom_site_settings',
+      sites: {
+        'DPG Media': {
+          domain: '###_nl_dpg_media',
+          group: 'demorgen.be,parool.nl',
+          block_regex: '\\\\.example\\\\.test/paywall\\\\.js'
+        }
+      }
+    },
+    {url: customHarness.browserMock.runtime.getURL('options/options_custom.html')}
+  );
+  assert.equal(customRes.ok, true);
+  const trackedTitle = vm.runInContext('ruleSources.get(sesRules.find(r => r.condition.initiatorDomains?.includes("demorgen.be")))?.customSiteTitle', customHarness.context);
+  assert.equal(trackedTitle, 'DPG Media');
+});
+
+test('custom_domain persists nofix flex domains across background wake-ups', async () => {
+  const harness = await createBackgroundHarness();
+  await harness.sendMessage(
+    {request: 'custom_domain', data: {domain: 'ghost.example.test', group: '###_ghost', nofix: 1}},
+    {tab: {id: 88}}
+  );
+  await vm.runInContext('ruleUpdates', harness.context);
+  assert.equal(vm.runInContext('nofix_sites.includes("ghost.example.test")', harness.context), true);
+  assert.ok(harness.sessionStore.safariFlexSites?.custom_flex?.['###_ghost']?.includes('ghost.example.test'));
+
+  // Simulate Safari background wake-up with persisted session rules and flex state.
+  const woken = await createBackgroundHarness({
+    initialSession: harness.sessionStore,
+    initialSessionRules: harness.getSessionRules()
+  });
+  assert.equal(vm.runInContext('nofix_sites.includes("ghost.example.test")', woken.context), true);
+});
+
+test('remove_cookies_fn avoids Chrome storeId 0 and clear_cookies_domain validates tab domain', async () => {
+  const harness = await createBackgroundHarness({cookieStores: []});
+  await harness.sendMessage(
+    {request: 'clear_cookies_domain', data: {domain: 'other.example.test'}},
+    {tab: {id: 5, url: 'https://www.mysite.test/article'}}
+  );
+  assert.equal(harness.cookieGetCalls.length, 0);
+
+  await harness.sendMessage(
+    {request: 'clear_cookies_domain', data: {domain: 'mysite.test'}},
+    {tab: {id: 5, url: 'https://www.mysite.test/article'}}
+  );
+  assert.equal(harness.cookieGetCalls.length, 1);
+  assert.equal(harness.cookieGetCalls[0].domain, 'mysite.test');
+  assert.equal(Object.hasOwn(harness.cookieGetCalls[0], 'storeId'), false);
+});
+
+test('fetchArticleSource blocks archive.* redirects to non-archive hosts', async () => {
+  const fetched = [];
+  const harness = await createBackgroundHarness({
+    initialLocal: {
+      ext_update_check: Date.now(),
+      safariVersionAttemptAt: Date.now(),
+      safariRulesAttemptAt: Date.now()
+    },
+    fetch: async url => {
+      if (!String(url).startsWith('safari-web-extension://'))
+        fetched.push(url);
+      return {
+        ok: true,
+        text: async () => '<div class="TEXT-BLOCK"><a href="https://evil.example.test/steal">go</a></div>'
+      };
+    }
+  });
+  await harness.sendMessage(
+    {request: 'getExtSrc', data: {url: 'https://archive.is/https://news.example/story', selector_source: '#main'}},
+    {tab: {id: 91}, frameId: 0}
+  );
+  assert.deepEqual(fetched, ['https://archive.is/https://news.example/story']);
+});
+
+test('safariSanitizeHtml strips dangerous tags, event attributes, and unsafe URLs via DOM traversal', () => {
+  class MiniElement {
+    constructor(tagName, attrs = {}, children = [], text = '') {
+      this.nodeType = 1;
+      this.tagName = tagName.toUpperCase();
+      this._attrs = new Map(Object.entries(attrs));
+      this.childNodes = children;
+      this.parentNode = null;
+      this._text = text;
+      for (const child of this.childNodes)
+        child.parentNode = this;
+    }
+    get attributes() {
+      return [...this._attrs.entries()].map(([name, value]) => ({name, value}));
+    }
+    getAttribute(name) {
+      return this._attrs.get(name) ?? null;
+    }
+    setAttribute(name, value) {
+      this._attrs.set(name, String(value));
+    }
+    removeAttribute(name) {
+      this._attrs.delete(name);
+    }
+    remove() {
+      if (!this.parentNode)
+        return;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      if (idx !== -1)
+        this.parentNode.childNodes.splice(idx, 1);
+      this.parentNode = null;
+    }
+    get innerHTML() {
+      return this.childNodes.map(c => c.outerHTML).join('') + this._text;
+    }
+    get outerHTML() {
+      const attrs = [...this._attrs.entries()].map(([k, v]) => ` ${k}="${v}"`).join('');
+      return `<${this.tagName.toLowerCase()}${attrs}>${this.innerHTML}</${this.tagName.toLowerCase()}>`;
+    }
+  }
+
+  class TreeDOMParser {
+    parseFromString() {
+      const body = new MiniElement('body', {}, [
+        new MiniElement('script', {}, [], 'evil()'),
+        new MiniElement('SCRIPT', {}, [], 'EVIL()'),
+        new MiniElement('svg', {onload: 'alert(1)'}),
+        new MiniElement('img', {src: 'https://cdn.example/pic.jpg', onerror: 'alert(2)'}),
+        new MiniElement('a', {href: 'javascript:alert(3)'}, [], 'bad'),
+        new MiniElement('a', {href: 'https://example.test/ok'}, [], 'good'),
+        new MiniElement('iframe', {src: 'https://player.example.test/embed', srcdoc: '<script>x</script>'}),
+        new MiniElement('iframe', {src: 'javascript:alert(4)'})
+      ]);
+      return {body};
+    }
+  }
+
+  const ctx = {URL, DOMParser: TreeDOMParser};
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(extRoot, 'lib/safari-dom-sanitizer.js'), 'utf8'), ctx);
+
+  const defaultOut = vm.runInContext('safariSanitizeHtml("<dirty/>")', ctx);
+  assert.equal(defaultOut.toLowerCase().includes('<script'), false);
+  assert.equal(defaultOut.includes('svg'), false);
+  assert.equal(defaultOut.includes('onerror'), false);
+  assert.equal(defaultOut.includes('javascript:'), false);
+  assert.equal(defaultOut.includes('<iframe'), false);
+  assert.ok(defaultOut.includes('https://cdn.example/pic.jpg'));
+  assert.ok(defaultOut.includes('https://example.test/ok'));
+
+  const withIframeOut = vm.runInContext('safariSanitizeHtml("<dirty/>", {ADD_TAGS: ["iframe"]})', ctx);
+  assert.ok(withIframeOut.includes('https://player.example.test/embed'));
+  assert.equal(withIframeOut.includes('srcdoc'), false);
+  assert.equal(withIframeOut.includes('javascript:alert(4)'), false);
+});
+
+test('runOnTab does not inject DOMPurify into MAIN world for MAIN-world sites', async () => {
+  const executed = [];
+  const harness = await createBackgroundHarness({
+    initialLocal: {
+      ext_update_check: Date.now(),
+      safariVersionAttemptAt: Date.now(),
+      safariRulesAttemptAt: Date.now()
+    }
+  });
+  harness.browserMock.scripting.executeScript = async spec => {
+    executed.push(spec);
+  };
+  harness.context._tabMain = {id: 201, url: 'https://www.ouest-france.fr/article'};
+  vm.runInContext('dompurify_sites.push("ouest-france.fr"); runOnTab(_tabMain);', harness.context);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(executed.length, 1);
+  assert.equal(executed[0].world, 'MAIN');
+  assert.equal(executed[0].files[0], 'lib/empty.js');
+
+  harness.context._tabIsolated = {id: 202, url: 'https://www.nytimes.com/article'};
+  vm.runInContext('dompurify_sites.push("nytimes.com"); runOnTab(_tabIsolated);', harness.context);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(executed.length, 2);
+  assert.equal(executed[1].world, 'ISOLATED');
+  assert.equal(executed[1].files[0], 'lib/safari-dom-sanitizer.js');
 });

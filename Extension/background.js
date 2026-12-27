@@ -1165,6 +1165,7 @@ function set_rules(sites, sites_updated, sites_custom, install = true) {
   for (let site in sites) {
     let site_domain = sites[site].toLowerCase();
     let custom = false;
+    let redefinedCustomTitle;
     if (!site_domain.match(/^(###$|#options_)/)) {
       let rule = {};
       let site_default = defaultSites.hasOwnProperty(site) ? site : Object.keys(defaultSites).find(default_key => compareKey(default_key, site));
@@ -1174,13 +1175,18 @@ function set_rules(sites, sites_updated, sites_custom, install = true) {
         if (site_updated) {
           rule = sites_updated[site_updated];
           if (rule.nofix && rule.group) {
-            enabledSites.splice(enabledSites.indexOf(site_domain), 1);
-            nofix_sites.push(site_domain);
+            const idx = enabledSites.indexOf(site_domain);
+            if (idx !== -1)
+              enabledSites.splice(idx, 1);
+            if (!nofix_sites.includes(site_domain))
+              nofix_sites.push(site_domain);
           }
         } else if (rule.group) { // redefined (custom) group
           let customSite_title = Object.keys(customSites).find(key => customSites[key].domain === site_domain);
-          if (customSite_title)
+          if (customSite_title) {
             rule = customSites[customSite_title];
+            redefinedCustomTitle = customSite_title;
+          }
         }
       } else if (sites_updated.hasOwnProperty(site)) { // updated (new) sites
         rule = sites_updated[site];
@@ -1201,7 +1207,7 @@ function set_rules(sites, sites_updated, sites_custom, install = true) {
           rule_default[key] = rule[key];
       }
       for (let domain of domains) {
-        let customSiteTitle = custom ? site : undefined;
+        let customSiteTitle = custom ? site : redefinedCustomTitle;
         if (rule_default.hasOwnProperty('exception')) {
           let exception_rule = rule_default.exception.filter(x => domain === x.domain || (typeof x.domain !== 'string' && x.domain.includes(domain)));
           if (exception_rule.length > 0)
@@ -1234,8 +1240,11 @@ function set_rules(sites, sites_updated, sites_custom, install = true) {
               custom = true;
           } else {
             if (rule.nofix) {
-              enabledSites.splice(enabledSites.indexOf(domain), 1);
-              nofix_sites.push(domain);
+              const idx = enabledSites.indexOf(domain);
+              if (idx !== -1)
+                enabledSites.splice(idx, 1);
+              if (!nofix_sites.includes(domain))
+                nofix_sites.push(domain);
             } else {
               let group_site_updated = Object.keys(sites_updated).find(updated_key => group && sites_updated[updated_key].domain === domain);
               if (group_site_updated)
@@ -1284,10 +1293,12 @@ function add_grouped_enabled_domains(groups) {
   }
     for (let site of excludedSites) {
       if (enabledSites.includes(site)) {
-        enabledSites.splice(enabledSites.indexOf(site), 1);
-        disabledSites.push(site);
+        enabledSites = enabledSites.filter(domain => domain !== site);
+        if (!disabledSites.includes(site))
+          disabledSites.push(site);
       }
     }
+  enabledSites = Array.from(new Set(enabledSites));
 }
 
 function updateSiteSelection(sites) {
@@ -1423,14 +1434,13 @@ const siteSettingsReady = ext_api.storage.local.get({
 
   if (Object.keys(changes).length)
     await ext_api.storage.local.set(changes);
+  await check_sites_custom_ext();
   await loadSavedSiteRules(sites);
   return items;
 });
 
-siteSettingsReady.then(items => {
-  check_sites_custom_ext();
-  return checkForStartupUpdates(items);
-}).catch(error => console.warn('Could not initialize site rules:', error));
+siteSettingsReady.then(items => checkForStartupUpdates(items))
+  .catch(error => console.warn('Could not initialize site rules:', error));
 
 // Other opt-ins are independent from the network-rule configuration.
 ext_api.storage.onChanged.addListener(function (changes, namespace) {
@@ -1524,9 +1534,13 @@ function disableJavascriptInline() {
     let url = tab.url;
     let rc_domain = matchUrlDomain(remove_cookies, url);
     let rc_domain_enabled = rc_domain && enabledSites.includes(rc_domain);
+    let script_world = "ISOLATED";
+    if (ext_manifest_version === 3 &&
+        matchUrlDomain(['businesspost.ie', 'la-croix.com', 'ouest-france.fr'].concat(grouped_sites['###_fr_groupe_ebra']), url))
+      script_world = "MAIN";
     let lib_file = 'lib/empty.js';
-    if (matchUrlDomain(dompurify_sites, url))
-      lib_file = 'lib/purify.min.js';
+    if (matchUrlDomain(dompurify_sites, url) && script_world === 'ISOLATED')
+      lib_file = 'lib/safari-dom-sanitizer.js';
     var bg2csData = {};
     if (optin_setcookie && matchUrlDomain(['###'], url))
       bg2csData.optin_setcookie = 1;
@@ -1633,9 +1647,6 @@ function disableJavascriptInline() {
             })
           });
         } else if (ext_manifest_version === 3) {
-          let script_world = "ISOLATED";
-          if (matchUrlDomain(['businesspost.ie', 'la-croix.com', 'ouest-france.fr'].concat(grouped_sites['###_fr_groupe_ebra']), url))
-            script_world = "MAIN";
           ext_api.scripting.executeScript({
             target: {
               tabId: tabId,
@@ -1949,22 +1960,21 @@ if (matchUrlDomain(change_headers, details.url) && !ignore_types.includes(detail
 
 }// manifest v2
 
-function check_sites_custom_ext() {
-  fetch(sites_custom_ext_json)
-  .then(response => {
-    if (response.ok) {
-      response.json().then(json => {
-        customSitesExt = Object.values(json).map(x => x.domain);
-        const removeSites = json['###_remove_sites']?.cs_code;
-        if (removeSites) {
-          customSitesExt_remove = removeSites.split(/,\s*/);
-          const version = customSitesExt_remove.find(site => site.startsWith('###_custom_'));
-          if (version)
-            ext_api.storage.local.set({sites_custom_upd_version: version.replace('###_custom_', '')});
-        }
-      })
+async function check_sites_custom_ext() {
+  try {
+    const response = await fetch(sites_custom_ext_json || ext_api.runtime.getURL('custom/sites_custom.json'));
+    if (!response.ok)
+      return;
+    const json = await response.json();
+    customSitesExt = Object.values(json).map(x => x.domain);
+    const removeSites = json['###_remove_sites']?.cs_code;
+    if (removeSites) {
+      customSitesExt_remove = removeSites.split(/,\s*/);
+      const version = customSitesExt_remove.find(site => site.startsWith('###_custom_'));
+      if (version)
+        await ext_api.storage.local.set({sites_custom_upd_version: version.replace('###_custom_', '')});
     }
-  }).catch(err => false);
+  } catch {}
 }
 
 var customSitesExt = [];
@@ -2106,6 +2116,8 @@ async function activeSiteSelection(toggle = false) {
 }
 
 async function remove_cookies_fn(domainVar, exclusions = false, tabId) {
+  if (typeof domainVar !== 'string' || !domainVar)
+    return;
   try {
     const cookieStores = await ext_api.cookies.getAllCookieStores();
     let targetTabId = tabId;
@@ -2115,17 +2127,16 @@ async function remove_cookies_fn(domainVar, exclusions = false, tabId) {
         return;
       targetTabId = tabs[0].id;
     }
-    let storeId = '0';
+    let storeId;
     for (let store of cookieStores) {
       if (store.tabIds.includes(targetTabId))
         storeId = store.id;
     }
-    storeId = storeId.toString();
     if (domainVar === 'asia.nikkei.com')
       domainVar = 'nikkei.com';
     const cookie_get_options = {domain: domainVar};
-    if (storeId !== 'null')
-      cookie_get_options.storeId = storeId;
+    if (storeId !== undefined && String(storeId) !== 'null')
+      cookie_get_options.storeId = String(storeId);
     const cookies = await ext_api.cookies.getAll(cookie_get_options);
     const removals = [];
     for (let cookie of cookies) {
@@ -2149,8 +2160,8 @@ async function remove_cookies_fn(domainVar, exclusions = false, tabId) {
         url: (cookie.secure ? "https://" : "http://") + cookieDomain + cookie.path,
         name: cookie.name
       };
-      if (storeId !== 'null')
-        cookie_remove_options.storeId = storeId;
+      if (storeId !== undefined && String(storeId) !== 'null')
+        cookie_remove_options.storeId = String(storeId);
       removals.push(ext_api.cookies.remove(cookie_remove_options).catch(() => {}));
     }
     await Promise.all(removals);
@@ -2179,7 +2190,9 @@ ext_api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     return true;
   }
   // clear cookies for domain
-  if (message.request === 'clear_cookies_domain' && message.data && sender.tab) {
+  if (message.request === 'clear_cookies_domain' && message.data &&
+      typeof message.data.domain === 'string' && sender.tab?.url &&
+      matchUrlDomain(message.data.domain, sender.tab.url)) {
     siteSettingsReady.then(() => remove_cookies_fn(message.data.domain, true, sender.tab.id))
       .then(() => sendResponse(true), () => sendResponse(false));
     return true;
@@ -2193,12 +2206,12 @@ ext_api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
         if (!custom_flex_domains.includes(custom_domain)) {
           if (nofix && !nofix_groups.includes(group))
             nofix_groups.push(group);
+          if (custom_flex[group])
+            custom_flex[group].push(custom_domain);
+          else
+            custom_flex[group] = [custom_domain];
+          custom_flex_domains.push(custom_domain);
           if (!nofix_groups.includes(group)) {
-            if (custom_flex[group])
-              custom_flex[group].push(custom_domain);
-            else
-              custom_flex[group] = [custom_domain];
-            custom_flex_domains.push(custom_domain);
             if (enabledSites.includes(group)) {
               if (!enabledSites.includes(custom_domain))
                 enabledSites.push(custom_domain);
@@ -2297,12 +2310,23 @@ function resolveHttpUrl(target, base) {
   }
 }
 
+function isArchiveHostUrl(target) {
+  try {
+    const parsed = new URL(target);
+    return parsed.protocol === 'https:' && /^archive\.[a-z]+$/i.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 async function fetchExternalData(data) {
   data.html = '';
   const url = resolveHttpUrl(data.url);
   if (!url)
     return data;
   const options = {};
+  if (typeof AbortSignal?.timeout === 'function')
+    options.signal = AbortSignal.timeout(15000);
   if (data.options?.headers)
     options.headers = data.options.headers;
   if (data.options?.method)
@@ -2337,7 +2361,10 @@ async function fetchArticleSource(data) {
     const url = resolveHttpUrl(data.url_src || data.url);
     if (!url)
       return data;
-    let response = await fetch(url, {headers: data.headers});
+    const fetchOptions = {headers: data.headers};
+    if (typeof AbortSignal?.timeout === 'function')
+      fetchOptions.signal = AbortSignal.timeout(15000);
+    let response = await fetch(url, fetchOptions);
     if (!response.ok) {
       data.blocked = true;
       return data;
@@ -2346,10 +2373,10 @@ async function fetchArticleSource(data) {
     if (typeof data.url === 'string' && data.url.startsWith('https://archive.') && url.includes('/https')) {
       const rawLink = html.split('<div class="TEXT-BLOCK"')[1]?.split('</div>')[0].split('href="')[1]?.split('"')[0];
       const link = resolveHttpUrl(rawLink, url);
-      if (!link)
+      if (!link || !isArchiveHostUrl(link))
         return data;
       data.url_src = link;
-      response = await fetch(link, {headers: data.headers});
+      response = await fetch(link, fetchOptions);
       if (!response.ok) {
         data.blocked = true;
         return data;
@@ -2361,9 +2388,11 @@ async function fetchArticleSource(data) {
       data.selector_source = 'body';
     }
     // MV3 uses a nonpersistent background page in Safari, with a native DOMParser.
-    html = html.replace(/<script[^>]*>/g, '<!--').replace(/<\/script>/g, '-->').replace(/onclick="[^"]+"/g, '');
-    const document = new DOMParser().parseFromString(html, 'text/html');
-    data.html = document.querySelector(data.selector_source)?.outerHTML || '';
+    const rawDoc = new DOMParser().parseFromString(html, 'text/html');
+    const selectedHtml = rawDoc.querySelector(data.selector_source)?.outerHTML || '';
+    data.html = typeof safariSanitizeHtml === 'function'
+      ? safariSanitizeHtml(selectedHtml, {ADD_TAGS: ['amp-img', 'embed', 'iframe', 'list', 'story']})
+      : '';
   } catch (error) {
     console.warn('Could not load article source:', error);
   }

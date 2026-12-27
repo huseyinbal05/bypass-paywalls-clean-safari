@@ -60,8 +60,8 @@ async function syncEarlySiteScript() {
   const domains = earlySiteDomains.filter(domain =>
     enabledSites.includes(domain) && !matchDomain(excludedSites, domain));
   const pattern = domain => '*://*.' + domain + '/*';
-  const matches = domains.map(pattern);
-  const excludeMatches = excludedSites.filter(domain => matchDomain(domains, domain)).map(pattern);
+  const matches = domains.map(pattern).sort();
+  const excludeMatches = excludedSites.filter(domain => matchDomain(domains, domain)).map(pattern).sort();
   const scripting = ext_api.scripting;
   try {
     const registered = await scripting.getRegisteredContentScripts();
@@ -69,7 +69,7 @@ async function syncEarlySiteScript() {
     if (staleIds.length)
       await scripting.unregisterContentScripts({ids: staleIds});
     const current = registered.find(script => script.id === earlySiteScriptId);
-    earlyScriptMatches = current?.matches ?? [];
+    earlyScriptMatches = current?.matches ? [...current.matches] : [];
     const scriptSpec = {
       id: earlySiteScriptId,
       matches,
@@ -82,12 +82,19 @@ async function syncEarlySiteScript() {
       scriptSpec.excludeMatches = excludeMatches;
     if (current && !matches.length) {
       await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
+      earlyScriptMatches = [];
     } else if (!current && matches.length) {
       await scripting.registerContentScripts([scriptSpec]);
-    } else if (current && (current.matches.join() !== matches.join() ||
-                           (current.excludeMatches ?? []).join() !== excludeMatches.join())) {
+    } else if (current && (
+      [...(current.matches ?? [])].sort().join() !== matches.join() ||
+      [...(current.excludeMatches ?? [])].sort().join() !== excludeMatches.join() ||
+      current.world !== 'MAIN' ||
+      current.runAt !== 'document_start' ||
+      (current.js ?? []).join() !== earlySiteScriptFile
+    )) {
       if (!excludeMatches.length && current.excludeMatches?.length) {
         await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
+        earlyScriptMatches = [];
         await scripting.registerContentScripts([scriptSpec]);
       } else {
         const update = excludeMatches.length
@@ -102,12 +109,11 @@ async function syncEarlySiteScript() {
     if (earlyScriptMatches?.length) {
       try {
         await scripting.unregisterContentScripts({ids: [earlySiteScriptId]});
-        earlyScriptMatches = [];
       } catch (unregisterError) {
         console.warn('Could not clear the previous early Safari site script:', unregisterError);
       }
     }
-    earlyScriptMatches ??= [];
+    earlyScriptMatches = [];
   }
 }
 

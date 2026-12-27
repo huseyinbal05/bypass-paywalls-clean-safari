@@ -1,6 +1,6 @@
 'use strict';
 
-function normalizeSiteDomain(value) {
+function normalizeSiteDomain(value, {allowGroupPlaceholder = false} = {}) {
   if (typeof value !== 'string')
     throw new Error('Enter a domain name.');
   const input = value.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
@@ -12,6 +12,11 @@ function normalizeSiteDomain(value) {
   } catch {
     throw new Error('Enter a valid domain name.');
   }
+  if (/^\d+(?:\.\d+){3}$/.test(hostname))
+    throw new Error('Enter a valid domain name.');
+  const isGroupPlaceholder = allowGroupPlaceholder && /^group_[\w-]+$/i.test(hostname);
+  if (!hostname.includes('.') && hostname !== 'localhost' && !isGroupPlaceholder)
+    throw new Error('Enter a valid domain name.');
   if (hostname.length > 253 || !hostname.split('.').every(label =>
     /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/.test(label)))
     throw new Error('Enter a valid domain name.');
@@ -50,9 +55,12 @@ function parseCustomSites(entries, onInvalid = invalid => { throw new Error(inva
       if (!entry || typeof entry !== 'object' || Array.isArray(entry))
         throw new Error('Expected a site rule.');
       if (entry.add_ext_link && !entry.add_ext_link_type)
-        continue;
+        throw new Error('Select an external link type when add_ext_link is set.');
       const marker = typeof entry.domain === 'string' && /^###(?:_[\w-]+)?$/.test(entry.domain);
-      const rule = {...entry, domain: marker ? entry.domain : normalizeSiteDomain(entry.domain)};
+      const rule = {
+        ...entry,
+        domain: marker ? entry.domain : normalizeSiteDomain(entry.domain, {allowGroupPlaceholder: true})
+      };
       for (const key of ['group', 'block_host_perm_add']) {
         if (rule[key])
           rule[key] = rule[key].split(',').filter(domain => domain.trim()).map(normalizeSiteDomain).join(',');
@@ -102,6 +110,7 @@ function applySafariSiteOverrides() {
 
   const nypTitle = 'New York Post';
   if (defaultSites[nypTitle] && !defaultSites[nypTitle].exception) {
+    const nypParams = defaultSites[nypTitle]['cs_param'];
     defaultSites[nypTitle] = {
       domain: 'nypost.com',
       group: [
@@ -110,10 +119,11 @@ function applySafariSiteOverrides() {
       ],
       allow_cookies: 1,
       block_regex: /\.nypost\.com\/zephr\/feature/,
+      cs_param: nypParams,
       exception: [{
         domain: 'nypost.djservices.io',
         allow_cookies: 1,
-        headers_custom: defaultSites[nypTitle]['cs_param']
+        headers_custom: nypParams
       }]
     };
     defaultSites_grouped_domains = Object.values(defaultSites).filter(function (value) {

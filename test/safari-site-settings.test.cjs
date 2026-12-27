@@ -4,9 +4,9 @@ const {join} = require('node:path');
 const {test} = require('node:test');
 const {runInNewContext} = require('node:vm');
 
-const {parseExcludedSites, parseCustomSites, sameSiteSetting} = runInNewContext(
+const {normalizeSiteDomain, parseExcludedSites, parseCustomSites, sameSiteSetting} = runInNewContext(
   readFileSync(join(__dirname, '../Extension/lib/safari-site-settings.js'), 'utf8') +
-  '\n({parseExcludedSites, parseCustomSites, sameSiteSetting})', {URL}
+  '\n({normalizeSiteDomain, parseExcludedSites, parseCustomSites, sameSiteSetting})', {URL}
 );
 const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -43,4 +43,17 @@ test('parses the bundled custom site catalog without errors', () => {
   const parsed = parseCustomSites(bundled, reason => failures.push(reason));
   assert.deepEqual(failures, []);
   assert.ok(Object.keys(parsed).length > 0);
+});
+
+test('rejects single-label non-group domains, IPv4 addresses, and incomplete add_ext_link rules', () => {
+  assert.equal(normalizeSiteDomain('localhost'), 'localhost');
+  assert.equal(normalizeSiteDomain('group_example', {allowGroupPlaceholder: true}), 'group_example');
+  for (const invalid of ['com', '127.0.0.1', 'group_example'])
+    assert.throws(() => normalizeSiteDomain(invalid), /valid domain/i, invalid);
+  assert.throws(() => parseExcludedSites(['com']), /valid domain/i);
+  assert.throws(() => parseExcludedSites(['127.0.0.1']), /valid domain/i);
+  assert.throws(
+    () => parseCustomSites({Incomplete: {domain: 'example.test', add_ext_link: 'div.paywall|div.article'}}),
+    /external link type/i
+  );
 });

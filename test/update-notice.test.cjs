@@ -1,9 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync('Extension/options/version.js', 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../Extension/options/version.js'), 'utf8');
 
 async function renderNotice(installed, upstream, safariUpdate, navigator = {userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'}) {
   const version = {};

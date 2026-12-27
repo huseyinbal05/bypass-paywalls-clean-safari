@@ -51,23 +51,37 @@ function rewriteSafariRegex(regex) {
     const negated = body.startsWith('^') ? '^' : '';
     const content = negated ? body.slice(1) : body;
     let expanded = '';
+    let canStartRange = false;
+    let inRange = false;
     for (let i = 0; i < content.length; i++) {
       if (content[i] === '\\' && i + 1 < content.length) {
         const next = content[i + 1];
+        if (/[0-9kpcuxP]/.test(next))
+          throw new Error('Unsupported escape in character class');
         if (next === 'w' || next === 'd') {
-          const precededByRange = i >= 2 && content[i - 1] === '-' && content[i - 2] !== '\\';
-          const followedByRange = i + 3 < content.length && content[i + 2] === '-';
-          if (precededByRange || followedByRange)
+          const followedByRange = !inRange && i + 3 < content.length && content[i + 2] === '-';
+          if (inRange || followedByRange)
             throw new Error('Unsupported shorthand range in character class');
           expanded += next === 'w' ? safariRegexWordCharacters : '0-9';
+          canStartRange = false;
           i++;
           continue;
         }
         expanded += content.slice(i, i + 2);
+        canStartRange = !inRange;
+        inRange = false;
         i++;
         continue;
       }
+      if (content[i] === '-' && canStartRange && i + 1 < content.length) {
+        expanded += '-';
+        inRange = true;
+        canStartRange = false;
+        continue;
+      }
       expanded += content[i];
+      canStartRange = !inRange;
+      inRange = false;
     }
     return '[' + negated + expanded + ']';
   }
@@ -86,11 +100,10 @@ function rewriteSafariRegex(regex) {
 
   function readGroup() {
     const start = cursor;
-    let opening = regex[cursor++];
+    const opening = regex[cursor++];
     if (regex[cursor] === '?') {
       if (!regex.startsWith('?:', cursor))
         throw new Error('Unsupported regex group');
-      opening += '?:';
       cursor += 2;
     }
 
@@ -100,15 +113,14 @@ function rewriteSafariRegex(regex) {
     if (alternatives.length > 1 && /^[?*+{]$/.test(regex[cursor] ?? ''))
       throw new Error('Quantified alternatives');
     // WebKit requires anchors at the edge of the filter, so drop the wrapper when
-    // splitting a group at the start or end of the pattern that contains edge anchors.
+    // splitting a group at the start or end of the pattern or around edge anchors.
     const unwrapForEdgeAnchor = alternatives.length > 1 && (
       (start === 0 && cursor === regex.length) ||
-      (start === 0 && alternatives.some(alternative => alternative.startsWith('^'))) ||
-      (cursor === regex.length && alternatives.some(alternative => alternative.endsWith('$')))
+      alternatives.some(alternative => alternative.startsWith('^') || alternative.endsWith('$'))
     );
     if (unwrapForEdgeAnchor)
       return alternatives;
-    return alternatives.map(alternative => opening + alternative + ')');
+    return alternatives.map(alternative => alternative === '' ? '' : opening + alternative + ')');
   }
 
   function expandRepetition(atom) {
