@@ -156,20 +156,21 @@ async function createBackgroundHarness(options = {}) {
     assert.ok(messageListener, 'background.js must register a runtime.onMessage listener');
     return new Promise((resolve, reject) => {
       let settled = false;
-      const ret = messageListener(message, sender, response => {
+      let timer = null;
+      const finish = (fn, value) => {
+        if (settled)
+          return;
         settled = true;
-        resolve(response);
-      });
+        if (timer !== null)
+          clearTimeout(timer);
+        fn(value);
+      };
+      const ret = messageListener(message, sender, response => finish(resolve, response));
       if (ret !== true) {
-        setImmediate(() => {
-          if (!settled)
-            resolve(undefined);
-        });
+        setImmediate(() => finish(resolve, undefined));
+      } else {
+        timer = setTimeout(() => finish(reject, new Error(`Timed out waiting for response to ${message.request}`)), 2000);
       }
-      setTimeout(() => {
-        if (!settled && ret === true)
-          reject(new Error(`Timed out waiting for response to ${message.request}`));
-      }, 2000);
     });
   }
 
@@ -264,6 +265,7 @@ test('syncEarlySiteScript manages excludeMatches and falls back when registratio
   );
   assert.equal(disabledRes.ok, true);
   assert.equal(harness.getRegisteredScripts().length, 0);
+  assert.ok(vm.runInContext('defaultSites["New York Post"].cs_param', harness.context));
 
   // When registerContentScripts rejects, fallback injects contentScript_once_var.js at tab load.
   const fallbackHarness = await createBackgroundHarness({
@@ -278,6 +280,28 @@ test('syncEarlySiteScript manages excludeMatches and falls back when registratio
   assert.equal(fallbackHarness.executedScripts[0].target.tabId, 42);
   assert.deepEqual(Array.from(fallbackHarness.executedScripts[0].files), ['contentScript_once_var.js']);
   assert.equal(fallbackHarness.executedScripts[0].world, 'MAIN');
+
+  // If re-registration fails after unregistering, earlyScriptMatches must reset to [] so fallback still runs.
+  let throwOnRegister = false;
+  const partialFailureHarness = await createBackgroundHarness({
+    initialLocal: {sites_excluded: ['sub.lepoint.fr']},
+    registerContentScripts: async specs => {
+      if (throwOnRegister)
+        throw new Error('re-register failed');
+      partialFailureHarness.getRegisteredScripts().push(...specs);
+    }
+  });
+  throwOnRegister = true;
+  await partialFailureHarness.sendMessage(
+    {request: 'save_excluded_site_settings', entries: []},
+    {url: partialFailureHarness.browserMock.runtime.getURL('options/options_excluded.html')}
+  );
+  assert.equal(partialFailureHarness.getRegisteredScripts().length, 0);
+  assert.deepEqual(Array.from(vm.runInContext('earlyScriptMatches', partialFailureHarness.context)), []);
+  partialFailureHarness.context._testTab = {id: 55, url: 'https://www.lepoint.fr/article.html'};
+  vm.runInContext('runEarlySiteScriptFallback(_testTab)', partialFailureHarness.context);
+  assert.equal(partialFailureHarness.executedScripts.length, 1);
+  assert.equal(partialFailureHarness.executedScripts[0].target.tabId, 55);
 });
 
 test('message handlers enforce extension-page sender validation', async () => {
