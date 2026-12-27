@@ -1,8 +1,11 @@
 import importlib.util
 import json
 from pathlib import Path
+import shutil
+import stat
 import subprocess
 import tempfile
+import types
 import unittest
 from unittest import mock
 import zipfile
@@ -105,7 +108,7 @@ class UpstreamSyncTests(unittest.TestCase):
             'version': '4.5.2.1',
         }).encode()
         upstream = json.dumps({
-            'background': {'service_worker': 'sw.js'},
+            'background': {'service_worker': 'sw.js', 'type': 'module'},
             'incognito': 'spanning',
             'key': 'new-key',
             'minimum_chrome_version': '120',
@@ -143,7 +146,7 @@ class UpstreamSyncTests(unittest.TestCase):
         meta = update_metadata.build_metadata(ROOT)
         self.assertEqual(set(meta.keys()), {'app_hash', 'extension_hash', 'version'})
         if not Path('/usr/bin/shasum').exists():
-            return
+            self.skipTest('/usr/bin/shasum is not available')
         bash_hash = subprocess.check_output(
             [
                 'bash',
@@ -180,6 +183,183 @@ class UpstreamSyncTests(unittest.TestCase):
             with mock.patch.object(sync, 'MAX_ZIP_UNCOMPRESSED_BYTES', 16):
                 with self.assertRaisesRegex(ValueError, 'exceeds limit'):
                     sync.extract_zip_safely(zip_path, root / 'out')
+
+    def test_extract_zip_safely_rejects_traversal_absolute_and_symlink_and_ignores_macosx(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            traversal_zip = root / 'traversal.zip'
+            with zipfile.ZipFile(traversal_zip, 'w') as archive:
+                archive.writestr('../evil.txt', 'x')
+            with self.assertRaisesRegex(ValueError, 'Unsafe path'):
+                sync.extract_zip_safely(traversal_zip, root / 'out1')
+
+            abs_zip = root / 'abs.zip'
+            with zipfile.ZipFile(abs_zip, 'w') as archive:
+                archive.writestr('/tmp/evil.txt', 'x')
+            with self.assertRaisesRegex(ValueError, 'Unsafe path'):
+                sync.extract_zip_safely(abs_zip, root / 'out2')
+
+            symlink_zip = root / 'symlink.zip'
+            with zipfile.ZipFile(symlink_zip, 'w') as archive:
+                info = zipfile.ZipInfo('link')
+                info.external_attr = (stat.S_IFLNK | 0o777) << 16
+                archive.writestr(info, '/etc/passwd')
+            with self.assertRaisesRegex(ValueError, 'symbolic link'):
+                sync.extract_zip_safely(symlink_zip, root / 'out3')
+
+            macosx_zip = root / 'macosx.zip'
+            with zipfile.ZipFile(macosx_zip, 'w') as archive:
+                archive.writestr('__MACOSX/manifest.json', '{}')
+                archive.writestr('pkg/manifest.json', '{"version":"4.5.2.3"}')
+            extracted = sync.extract_zip_safely(macosx_zip, root / 'out4')
+            self.assertEqual(extracted.name, 'pkg')
+
+    def _build_temp_repo(self, root: Path, base_files: dict[str, bytes], port_overrides: dict[str, bytes] | None = None):
+        (root / 'App').mkdir(parents=True)
+        (root / 'App' / 'App.swift').write_text('struct App {}\n', encoding='utf-8')
+        (root / 'script').mkdir()
+        (root / 'script' / 'update_from_source.sh').write_text('#!/bin/bash\n', encoding='utf-8')
+        (root / 'test').mkdir()
+        (root / 'test' / 'ok.test.cjs').write_text(
+            "const test = require('node:test'); test('ok', () => {});\n",
+            encoding='utf-8',
+        )
+
+        ext_dir = root / 'Extension'
+        ext_files = dict(base_files)
+        if port_overrides:
+            ext_files.update(port_overrides)
+        for rel, content in ext_files.items():
+            target = ext_dir / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+
+        base_zip = root / 'script' / 'upstream-baseline.zip'
+        base_zip.write_bytes(sync.zip_snapshot_bytes(base_files))
+        baseline_json = root / 'script' / 'upstream-baseline.json'
+        baseline_json.write_text(json.dumps(sync.build_baseline(base_files), indent=2, sort_keys=True) + '\n', encoding='utf-8')
+        update_metadata.write_metadata(root)
+        return base_zip
+
+    def test_sync_apply_updates_extension_zip_baseline_and_metadata_and_blocks_downgrade(self):
+        base_manifest = json.dumps({
+            'version': '4.5.2.3',
+            'action': {'default_popup': 'options/popup.html'},
+            'background': {'service_worker': 'background.js'},
+            'options_ui': {'page': 'options/options.html'},
+            'icons': {'128': 'bypass.png'},
+        }).encode('utf-8')
+        port_manifest = json.dumps({
+            'version': '4.5.2.3',
+            'action': {'default_popup': 'options/popup.html'},
+            'background': {'page': 'background.html'},
+            'options_ui': {'page': 'options/options.html'},
+            'icons': {'128': 'bypass.png'},
+        }).encode('utf-8')
+        base_files = {
+            'manifest.json': base_manifest,
+            'background.js': b'const a = 1;\n',
+            'sites.js': b'var sites = {a: 1};\n',
+            'options/popup.html': b'<!doctype html>',
+            'options/options.html': b'<!doctype html>',
+            'bypass.png': b'PNG',
+        }
+        port_overrides = {
+            'manifest.json': port_manifest,
+            'background.html': b'<!doctype html>',
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base_zip = self._build_temp_repo(root, base_files, port_overrides)
+
+            incoming_files = dict(base_files)
+            incoming_files['manifest.json'] = json.dumps({
+                **json.loads(base_manifest),
+                'version': '4.5.2.4',
+                'background': {'service_worker': 'background.js', 'type': 'module'},
+            }).encode('utf-8')
+            incoming_files['sites.js'] = b'var sites = {a: 2};\n'
+            incoming_zip = root / 'incoming.zip'
+            incoming_zip.write_bytes(sync.zip_snapshot_bytes(incoming_files))
+            summary_path = root / 'summary.json'
+
+            args = types.SimpleNamespace(
+                fetch=False,
+                snapshot=incoming_zip,
+                url=sync.DEFAULT_UPSTREAM_ZIP_URL,
+                base=base_zip,
+                merge=True,
+                apply=True,
+                write_conflicts=False,
+                reviewed=[],
+                summary_json=summary_path,
+            )
+            self.assertEqual(sync.sync(args, root), 0)
+            summary = json.loads(summary_path.read_text(encoding='utf-8'))
+            self.assertTrue(summary['applied'])
+            self.assertEqual(summary['to_version'], '4.5.2.4')
+
+            # Baseline ZIP and JSON and update-metadata.json all stay in sync.
+            with tempfile.TemporaryDirectory() as check_dir:
+                extracted = sync.extract_zip_safely(root / 'script' / 'upstream-baseline.zip', Path(check_dir))
+                saved_baseline = json.loads((root / 'script' / 'upstream-baseline.json').read_text(encoding='utf-8'))
+                self.assertEqual(sync.build_baseline(sync.snapshot(extracted)), saved_baseline)
+            meta = json.loads((root / 'update-metadata.json').read_text(encoding='utf-8'))
+            self.assertEqual(meta, update_metadata.build_metadata(root))
+
+            # Downgrade must raise ValueError.
+            older_files = dict(base_files)
+            older_files['manifest.json'] = json.dumps({**json.loads(base_manifest), 'version': '4.5.2.2'}).encode('utf-8')
+            older_zip = root / 'older.zip'
+            older_zip.write_bytes(sync.zip_snapshot_bytes(older_files))
+            args_older = types.SimpleNamespace(**{**vars(args), 'snapshot': older_zip})
+            with self.assertRaisesRegex(ValueError, 'older than the imported baseline'):
+                sync.sync(args_older, root)
+
+    def test_sync_write_conflicts_separates_conflicts_new_and_unmerged_files(self):
+        base_files = {
+            'manifest.json': b'{"version":"4.5.2.3","name":"Upstream"}\n',
+            'background.js': b'line1\nline2\n',
+            'sites.js': b'var sites = 1;\n',
+            'old.txt': b'old\n',
+        }
+        port_overrides = {
+            'manifest.json': b'{"version":"4.5.2.3","name":"Safari"}\n',
+            'background.js': b'safari1\nline2\n',
+            'old.txt': b'safari modified\n',
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base_zip = self._build_temp_repo(root, base_files, port_overrides)
+
+            incoming_files = {
+                'manifest.json': b'{"version":"4.5.2.4","name":"Upstream v2"}\n',
+                'background.js': b'upstream1\nline2\n',
+                'sites.js': b'var sites = 1;\n',
+                'brand_new.js': b'console.log(1);\n',
+            }
+            incoming_zip = root / 'incoming.zip'
+            incoming_zip.write_bytes(sync.zip_snapshot_bytes(incoming_files))
+            summary_path = root / 'conflicts.json'
+
+            args = types.SimpleNamespace(
+                fetch=False,
+                snapshot=incoming_zip,
+                url=sync.DEFAULT_UPSTREAM_ZIP_URL,
+                base=base_zip,
+                merge=True,
+                apply=False,
+                write_conflicts=True,
+                reviewed=[],
+                summary_json=summary_path,
+            )
+            self.assertEqual(sync.sync(args, root), 0)
+            summary = json.loads(summary_path.read_text(encoding='utf-8'))
+            self.assertEqual(summary['conflicts_written'], ['background.js'])
+            self.assertEqual(summary['staged_new'], ['brand_new.js'])
+            self.assertEqual(summary['unmerged_review'], ['manifest.json', 'old.txt'])
+            self.assertIn(b'<<<<<<< Safari (current)', (root / 'Extension' / 'background.js').read_bytes())
 
 
 if __name__ == '__main__':

@@ -4,6 +4,7 @@
 import argparse
 import fcntl
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = Path("script/upstream-baseline.json")
+BASELINE_ZIP = Path("script/upstream-baseline.zip")
+METADATA_PATH = Path("update-metadata.json")
 DEFAULT_UPSTREAM_ZIP_URL = (
     "https://gitflic.ru/project/magnolia1234/bpc_uploads/blob/raw"
     "?file=bypass-paywalls-chrome-clean-master.zip"
@@ -32,6 +35,7 @@ CHROME_ONLY_MANIFEST_KEYS = {"incognito", "key", "minimum_chrome_version", "upda
 CHROME_ONLY_PERMISSIONS = {"offscreen"}
 MAX_ZIP_ENTRIES = 2000
 MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+MAX_ZIP_DOWNLOAD_BYTES = MAX_ZIP_UNCOMPRESSED_BYTES
 
 
 def ignore_metadata(path):
@@ -103,10 +107,20 @@ def extract_zip_safely(zip_path, destination):
 
     if (dest_root / "manifest.json").is_file():
         return dest_root
-    candidates = [p.parent for p in dest_root.glob("*/manifest.json") if p.is_file()]
+    candidates = [
+        p.parent for p in dest_root.glob("*/manifest.json")
+        if p.is_file() and "__MACOSX" not in p.relative_to(dest_root).parts
+    ]
     if len(candidates) == 1:
         return candidates[0]
     raise ValueError("Could not find manifest.json in the downloaded ZIP archive")
+
+
+class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.startswith("https://"):
+            raise ValueError(f"Refusing non-HTTPS redirect target: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def fetch_upstream_zip(url, destination):
@@ -114,11 +128,29 @@ def fetch_upstream_zip(url, destination):
         raise ValueError(f"Refusing non-HTTPS upstream URL: {url}")
     zip_path = destination / "upstream.zip"
     request = urllib.request.Request(url, headers={"User-Agent": "bpc-safari-sync/1.0"})
-    with urllib.request.urlopen(request, timeout=60) as response, open(zip_path, "wb") as out:
-        shutil.copyfileobj(response, out)
+    opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler)
+    downloaded = 0
+    with opener.open(request, timeout=60) as response, open(zip_path, "wb") as out:
+        while True:
+            chunk = response.read(65536)
+            if not chunk:
+                break
+            downloaded += len(chunk)
+            if downloaded > MAX_ZIP_DOWNLOAD_BYTES:
+                raise ValueError(f"Upstream ZIP download exceeds limit ({MAX_ZIP_DOWNLOAD_BYTES} bytes)")
+            out.write(chunk)
     extract_dir = destination / "extracted"
     extract_dir.mkdir(parents=True, exist_ok=True)
-    return extract_zip_safely(zip_path, extract_dir)
+    return extract_zip_safely(zip_path, extract_dir), zip_path
+
+
+def zip_snapshot_bytes(files):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, data in sorted(files.items()):
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            archive.writestr(info, data)
+    return buf.getvalue()
 
 
 def digest(content):
@@ -225,6 +257,7 @@ def _normalize_upstream_manifest(manifest, current):
     ):
         bg = dict(normalized["background"])
         bg.pop("service_worker", None)
+        bg.pop("type", None)
         normalized["background"] = bg
     if (
         isinstance(current.get("options_ui"), dict)
@@ -355,25 +388,38 @@ def test_candidate(root, port, changes, version):
         subprocess.run(["node", "--test", *tests], cwd=stage, check=True)
 
 
-def apply_changes(root, port, changes, baseline_before, baseline_after):
+def apply_changes(root, port, changes, baseline_before, baseline_after,
+                  baseline_zip_after=None, metadata_after=None):
     directory = os.open(root, os.O_RDONLY)
     try:
         fcntl.flock(directory, fcntl.LOCK_EX)
         baseline = root / BASELINE
+        baseline_zip = root / BASELINE_ZIP
+        metadata = root / METADATA_PATH
         if baseline.read_bytes() != baseline_before or snapshot(root / "Extension") != port:
             raise ValueError("The workspace changed during validation. Review it and rerun the import.")
 
+        baseline_zip_before = baseline_zip.read_bytes() if baseline_zip.is_file() else None
+        metadata_before = metadata.read_bytes() if metadata.is_file() else None
         written = []
         try:
             for name, content in changes.items():
                 written.append(name)
                 write_file(root / "Extension" / name, content)
             write_file(baseline, baseline_after)
+            if baseline_zip_after is not None:
+                write_file(baseline_zip, baseline_zip_after)
+            if metadata_after is not None:
+                write_file(metadata, metadata_after)
         except (Exception, KeyboardInterrupt):
             for name in reversed(written):
                 write_file(root / "Extension" / name, port.get(name))
             if baseline.read_bytes() != baseline_before:
                 write_file(baseline, baseline_before)
+            if baseline_zip_after is not None and (baseline_zip.read_bytes() if baseline_zip.is_file() else None) != baseline_zip_before:
+                write_file(baseline_zip, baseline_zip_before)
+            if metadata_after is not None and (metadata.read_bytes() if metadata.is_file() else None) != metadata_before:
+                write_file(metadata, metadata_before)
             raise
     finally:
         os.close(directory)
@@ -393,13 +439,13 @@ def load_snapshot_or_zip(path, scratch_dir):
     return snapshot(resolved)
 
 
-def refresh_update_metadata(root):
+def load_update_metadata_module():
     script_dir = str(Path(__file__).resolve().parent)
     if script_dir not in sys.path:
         sys.path.insert(0, script_dir)
     import update_metadata
 
-    update_metadata.write_metadata(root)
+    return update_metadata
 
 
 def sync(args, root):
@@ -409,10 +455,16 @@ def sync(args, root):
     with tempfile.TemporaryDirectory(prefix="bpc-upstream-fetch-") as fetch_dir:
         scratch = Path(fetch_dir)
         if args.fetch:
-            snapshot_dir = fetch_upstream_zip(args.url, scratch)
+            snapshot_dir, zip_path = fetch_upstream_zip(args.url, scratch)
             incoming = snapshot(snapshot_dir)
+            incoming_zip_bytes = zip_path.read_bytes()
         else:
             incoming = load_snapshot_or_zip(args.snapshot, scratch / "incoming")
+            resolved_snapshot = args.snapshot.resolve()
+            if resolved_snapshot.is_file() and resolved_snapshot.suffix.lower() == ".zip":
+                incoming_zip_bytes = resolved_snapshot.read_bytes()
+            else:
+                incoming_zip_bytes = zip_snapshot_bytes(incoming)
 
         base_files = None
         if args.base is not None:
@@ -429,6 +481,8 @@ def sync(args, root):
         changes, review = plan_changes(baseline["files"], incoming, port)
         merged = set()
         conflicts_written = []
+        staged_new = []
+        unmerged_review = []
 
         if ("manifest.json" in review and version != baseline["version"]
                 and baseline["manifest_without_version"] == new_baseline["manifest_without_version"]
@@ -474,6 +528,8 @@ def sync(args, root):
             "removed": sorted(k for k, v in changes.items() if v is None),
             "review": {k: review[k] for k in sorted(review)},
             "conflicts_written": [],
+            "staged_new": [],
+            "unmerged_review": [],
             "applied": False,
         }
 
@@ -515,11 +571,16 @@ def sync(args, root):
                         continue
                 if base_data is None and current is None and incoming_data is not None:
                     staged_changes[name] = incoming_data
-                    conflicts_written.append(name)
+                    staged_new.append(name)
+                    continue
+                unmerged_review.append(name)
 
             baseline_after = (json.dumps(new_baseline, indent=2, sort_keys=True) + "\n").encode()
-            apply_changes(root, port, staged_changes, baseline_before, baseline_after)
+            apply_changes(root, port, staged_changes, baseline_before, baseline_after,
+                          baseline_zip_after=incoming_zip_bytes)
             summary["conflicts_written"] = sorted(conflicts_written)
+            summary["staged_new"] = sorted(staged_new)
+            summary["unmerged_review"] = sorted(unmerged_review)
             write_summary(args.summary_json, summary)
             print("Wrote clean changes and conflict markers for manual resolution.")
             return 0
@@ -532,9 +593,20 @@ def sync(args, root):
             raise ValueError("Review the flagged files first, then pass --reviewed PATH for each one")
 
         test_candidate(root, port, changes, version)
+        candidate = dict(port)
+        for name, content in changes.items():
+            if content is None:
+                candidate.pop(name, None)
+            else:
+                candidate[name] = content
+        update_metadata = load_update_metadata_module()
+        metadata_after = (
+            json.dumps(update_metadata.build_metadata_from_extension_files(root, candidate), indent=2, sort_keys=True)
+            + "\n"
+        ).encode("utf-8")
         baseline_after = (json.dumps(new_baseline, indent=2, sort_keys=True) + "\n").encode()
-        apply_changes(root, port, changes, baseline_before, baseline_after)
-        refresh_update_metadata(root)
+        apply_changes(root, port, changes, baseline_before, baseline_after,
+                      baseline_zip_after=incoming_zip_bytes, metadata_after=metadata_after)
         summary["applied"] = True
         write_summary(args.summary_json, summary)
         print("Imported upstream changes. Review the Git diff before building Safari.")
