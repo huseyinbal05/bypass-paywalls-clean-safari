@@ -74,7 +74,7 @@ If you only read sites in this third tier and don’t want to install Xcode, a u
 
 ### Custom & Unlisted Sites
 
-- **Opt-in custom catalog (+360 sites):** Highlights include *Aftenposten*, *404 Media*, *Air Mail*, *Ground News*, *Heatmap News*, *Physics Today*, *Physics World*, *Sports Business Journal*, *Boston Magazine*, *Aftonbladet*, and *Dagens Industri* — see [Extension/custom/sites_custom.json](Extension/custom/sites_custom.json). Enable via **Options → Custom → Import** and grant **All Websites** access in Safari.
+- **Opt-in custom catalog (+360 sites):** Highlights include *Aftenposten*, *404 Media*, *Air Mail*, *Ground News*, *Heatmap News*, *Physics Today*, *Physics World*, *Sports Business Journal*, *Boston Magazine*, *Aftonbladet*, and *Dagens Industri* — see [Extension/custom/sites_custom.json](Extension/custom/sites_custom.json). Enable via **Options → Custom sites → Import from online / local** and grant **All Websites** access in Safari.
 - **Generic paywall blocking:** Automatically blocks common third-party paywall scripts (*Piano / Tinypass*, *Zephr*, *Evolok*, *Pelcro*, *Poool*, *BlueConic*, etc.) across unlisted sites when **All Websites** is enabled.
 - **Your own rules:** Add custom JSON rules with header, cookie, or `CSP` overrides in **Options → Custom**.
 
@@ -123,7 +123,7 @@ Bypass Paywalls Clean maintains a large upstream **custom sites** catalog with *
 
 ## About This Port
 
-- **Close to upstream:** This repo tracks [Bypass Paywalls Clean for Chrome](https://gitflic.ru/project/magnolia1234/bypass-paywalls-chrome-clean) via [script/upstream-baseline.json](script/upstream-baseline.json). Upstream site definitions and local content scripts ([sites.js](Extension/sites.js), [cs_local/](Extension/cs_local/), [custom/sites_custom.json](Extension/custom/sites_custom.json)) stay untouched, while Safari-specific behavior lives in [Extension/lib/](Extension/lib/) (`safari-rule-translator.js`, `safari-site-settings.js`, `safari-background-helpers.js`) with minimal patches to [background.js](Extension/background.js), [manifest.json](Extension/manifest.json), and [options/](Extension/options/).
+- **Close to upstream:** This repo tracks [Bypass Paywalls Clean for Chrome](https://gitflic.ru/project/magnolia1234/bypass-paywalls-chrome-clean) via [script/upstream-baseline.json](script/upstream-baseline.json) and [script/upstream-baseline.zip](script/upstream-baseline.zip). Upstream site definitions and local content scripts ([sites.js](Extension/sites.js), [cs_local/](Extension/cs_local/), [custom/sites_custom.json](Extension/custom/sites_custom.json)) stay untouched, while Safari-specific behavior lives in [Extension/lib/](Extension/lib/) (`safari-rule-translator.js`, `safari-site-settings.js`, `safari-background-helpers.js`) with minimal patches to [background.js](Extension/background.js), [manifest.json](Extension/manifest.json), and [options/](Extension/options/).
 - **Safari adaptations:** Translates Chrome `declarativeNetRequest` regex rules into WebKit-compatible rules (validating every branch with `isRegexSupported`), drops only Safari-rejected headers per [WebKit bug 290922](https://bugs.webkit.org/show_bug.cgi?id=290922) instead of failing the whole rule batch, and runs the `.appex` inside the macOS App Sandbox while the companion app handles fast local re-signing updates.
 - **Automated daily sync:** [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml) checks GitFlic daily, 3-way merges upstream releases via [script/sync_upstream.py](script/sync_upstream.py), validates every JS file and unit test in a staged copy before pushing clean updates to `main`, and opens a conflict PR or issue when manual review is needed.
 
@@ -140,10 +140,10 @@ Bypass Paywalls Clean maintains a large upstream **custom sites** catalog with *
 - **Tests & metadata check:**
   ```sh
   node --test test/*.test.cjs
-  python3 -m unittest discover -s test -p 'test_sync_upstream.py'
+  python3 -m unittest discover -s test -p 'test_*.py'
   python3 script/update_metadata.py --check
   ```
-- **Upstream sync:** `python3 script/sync_upstream.py --fetch` previews upstream releases; [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml) runs daily 3-way merges against the baseline in [script/upstream-baseline.json](script/upstream-baseline.json).
+- **Upstream sync:** `python3 script/sync_upstream.py --fetch` previews upstream releases; [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml) runs daily 3-way merges against the baseline in [script/upstream-baseline.json](script/upstream-baseline.json) and [script/upstream-baseline.zip](script/upstream-baseline.zip).
 
 ---
 
