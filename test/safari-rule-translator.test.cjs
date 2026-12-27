@@ -288,3 +288,100 @@ test('drops only request headers Safari rejects and removes rules left with no h
   assert.deepEqual(plain(filterSafariRequestHeaderRules([mixed, customOnly], new Set())), [mixed, customOnly]);
   assert.deepEqual(mixed.action.requestHeaders, [standard, custom]);
 });
+
+test('handles escaped backslashes, completed ranges, non-capturing groups, empty branches, and nested edge anchors', () => {
+  // Escaped backslash before hyphen followed by \d is a range (unsupported).
+  assert.deepEqual(plain(rewriteSafariRegex(String.raw`[a\\-\d]+`)), []);
+  // Completed a-z range followed by literal hyphen and \w is safe.
+  assert.deepEqual(plain(rewriteSafariRegex(String.raw`^[a-z-\w]+$`)), ['^[a-z-A-Za-z0-9_]+$']);
+  // Unsupported \x escape inside character class must stay unavailable.
+  assert.deepEqual(plain(rewriteSafariRegex(String.raw`[\x41]{2}`)), []);
+  // Non-capturing groups rewrite without "(?:" and empty alternatives omit empty "()".
+  assert.deepEqual(plain(rewriteSafariRegex('^https://example\\.test/(?:a|b)\\.js$')), [
+    '^https://example\\.test/(a)\\.js$',
+    '^https://example\\.test/(b)\\.js$'
+  ]);
+  assert.deepEqual(plain(rewriteSafariRegex('^(a|)b$')), ['^(a)b$', '^b$']);
+  // Nested edge anchors unwrap all enclosing groups.
+  assert.deepEqual(plain(rewriteSafariRegex('^https://example\\.test/((a\\.js$|b\\.js$)|c\\.js$)')), [
+    '^https://example\\.test/a\\.js$',
+    '^https://example\\.test/b\\.js$',
+    '^https://example\\.test/c\\.js$'
+  ]);
+});
+
+test('translates bundled sites.js session rules under WebKit-like regex constraints', async () => {
+  const extRoot = join(__dirname, '../Extension');
+  const manifest = JSON.parse(readFileSync(join(extRoot, 'manifest.json'), 'utf8'));
+  let capturedRules = [];
+  const browserMock = {
+    runtime: {
+      getManifest: () => manifest,
+      onInstalled: {addListener: () => {}},
+      onMessage: {addListener: () => {}},
+      getURL: target => target
+    },
+    storage: {
+      local: {get: async defaults => ({...defaults}), set: async () => {}},
+      session: {get: async () => ({}), set: async () => {}},
+      onChanged: {addListener: () => {}}
+    },
+    tabs: {
+      onUpdated: {addListener: () => {}},
+      onRemoved: {addListener: () => {}},
+      onActivated: {addListener: () => {}},
+      query: async () => []
+    },
+    declarativeNetRequest: {
+      getSessionRules: async () => [],
+      updateSessionRules: async ({addRules = []}) => {
+        capturedRules = addRules;
+      },
+      isRegexSupported: async ({regex}) => ({
+        isSupported: Boolean(regex) && !/(?:^|[^\\])\|/.test(regex) &&
+          !/\\[wd]/.test(regex) && !/\{\d/.test(regex) && !/\(\?:/.test(regex)
+      })
+    },
+    scripting: {
+      getRegisteredContentScripts: async () => [],
+      registerContentScripts: async () => {},
+      unregisterContentScripts: async () => {}
+    },
+    permissions: {contains: async () => false},
+    cookies: {getAll: async () => [], remove: async () => {}}
+  };
+
+  const context = {
+    browser: browserMock,
+    chrome: browserMock,
+    navigator: {userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15'},
+    console: {log: () => {}, info: () => {}, warn: () => {}, error: () => {}},
+    setTimeout,
+    clearTimeout,
+    URL,
+    TextEncoder,
+    TextDecoder,
+    AbortSignal,
+    crypto: globalThis.crypto,
+    fetch: () => Promise.reject(new Error('network disabled in test'))
+  };
+  context.globalThis = context;
+  for (const rel of [
+    'sites.js',
+    'lib/safari-rule-translator.js',
+    'lib/safari-site-settings.js',
+    'lib/safari-background-helpers.js',
+    'background.js'
+  ]) {
+    runInNewContext(readFileSync(join(extRoot, rel), 'utf8'), context, {filename: rel});
+  }
+
+  await runInNewContext('siteSettingsReady', context);
+  assert.ok(capturedRules.length > 0, 'expected translated Safari session rules from bundled sites.js');
+  for (const converted of capturedRules) {
+    if (converted.condition.regexFilter) {
+      assert.equal(converted.condition.regexFilter.includes('(?:'), false);
+      assert.equal(/\\[wd]/.test(converted.condition.regexFilter), false);
+    }
+  }
+});
