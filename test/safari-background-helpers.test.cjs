@@ -31,6 +31,7 @@ async function createBackgroundHarness(options = {}) {
     registeredScripts.push(...specs);
   });
 
+  const cookieGetCalls = [];
   const browserMock = {
     runtime: {
       getManifest: () => manifest,
@@ -106,8 +107,11 @@ async function createBackgroundHarness(options = {}) {
     },
     permissions: {contains: async () => false},
     cookies: {
-      getAllCookieStores: async () => [],
-      getAll: async () => [],
+      getAllCookieStores: async () => options.cookieStores ?? [],
+      getAll: async query => {
+        cookieGetCalls.push(query);
+        return options.cookies ?? [];
+      },
       remove: async () => {}
     },
     action: {
@@ -185,6 +189,7 @@ async function createBackgroundHarness(options = {}) {
     sentTabMessages,
     executedScripts,
     parsedHtmlInputs,
+    cookieGetCalls,
     sendMessage
   };
 }
@@ -448,4 +453,107 @@ test('getExtFetch and getExtSrc reject non-HTTP(S) URLs and sanitize fetched HTM
   assert.equal(harness.parsedHtmlInputs[0].includes('onclick='), false);
   const srcMsg = harness.sentTabMessages.find(m => m.payload.msg === 'showExtSrc' && m.tabId === 12);
   assert.ok(srcMsg.payload.data.html.includes('Safe text'));
+});
+
+test('set_rules guards nofix splice, tracks redefined custom group titles, and removes excluded duplicates', async () => {
+  const harness = await createBackgroundHarness({
+    initialLocal: {
+      sites_excluded: ['nypost.com'],
+      sites_custom: {
+        'Custom DPG': {
+          domain: '###_nl_dpg_media',
+          group: 'demorgen.be,parool.nl',
+          block_regex: '(invalid|unclosed'
+        }
+      }
+    },
+    declarativeNetRequest: undefined
+  });
+
+  // nypost.com must be completely absent from enabledSites when excluded.
+  assert.equal(vm.runInContext('enabledSites.includes("nypost.com")', harness.context), false);
+
+  // Guarded nofix splice must not drop the last enabled site when the nofix domain is excluded.
+  const beforeLen = vm.runInContext('enabledSites.length', harness.context);
+  const lastSite = vm.runInContext('enabledSites[enabledSites.length - 1]', harness.context);
+  await vm.runInContext(`set_rules({"Test": "nypost.com"}, {"Test": {domain: "nypost.com", group: ["nypost.com"], nofix: 1}}, {}, false)`, harness.context);
+  assert.equal(vm.runInContext('enabledSites.length', harness.context), beforeLen);
+  assert.equal(vm.runInContext('enabledSites[enabledSites.length - 1]', harness.context), lastSite);
+  // Check redefining a default group assigns customSiteTitle on generated rules.
+  const customHarness = await createBackgroundHarness();
+  const customRes = await customHarness.sendMessage(
+    {
+      request: 'save_custom_site_settings',
+      sites: {
+        'DPG Media': {
+          domain: '###_nl_dpg_media',
+          group: 'demorgen.be,parool.nl',
+          block_regex: '\\\\.example\\\\.test/paywall\\\\.js'
+        }
+      }
+    },
+    {url: customHarness.browserMock.runtime.getURL('options/options_custom.html')}
+  );
+  assert.equal(customRes.ok, true);
+  const trackedTitle = vm.runInContext('ruleSources.get(sesRules.find(r => r.condition.initiatorDomains?.includes("demorgen.be")))?.customSiteTitle', customHarness.context);
+  assert.equal(trackedTitle, 'DPG Media');
+});
+
+test('custom_domain persists nofix flex domains across background wake-ups', async () => {
+  const harness = await createBackgroundHarness();
+  await harness.sendMessage(
+    {request: 'custom_domain', data: {domain: 'ghost.example.test', group: '###_ghost', nofix: 1}},
+    {tab: {id: 88}}
+  );
+  await vm.runInContext('ruleUpdates', harness.context);
+  assert.equal(vm.runInContext('nofix_sites.includes("ghost.example.test")', harness.context), true);
+  assert.ok(harness.sessionStore.safariFlexSites?.custom_flex?.['###_ghost']?.includes('ghost.example.test'));
+
+  // Simulate Safari background wake-up with persisted session rules and flex state.
+  const woken = await createBackgroundHarness({
+    initialSession: harness.sessionStore,
+    initialSessionRules: harness.getSessionRules()
+  });
+  assert.equal(vm.runInContext('nofix_sites.includes("ghost.example.test")', woken.context), true);
+});
+
+test('remove_cookies_fn avoids Chrome storeId 0 and clear_cookies_domain validates tab domain', async () => {
+  const harness = await createBackgroundHarness({cookieStores: []});
+  await harness.sendMessage(
+    {request: 'clear_cookies_domain', data: {domain: 'other.example.test'}},
+    {tab: {id: 5, url: 'https://www.mysite.test/article'}}
+  );
+  assert.equal(harness.cookieGetCalls.length, 0);
+
+  await harness.sendMessage(
+    {request: 'clear_cookies_domain', data: {domain: 'mysite.test'}},
+    {tab: {id: 5, url: 'https://www.mysite.test/article'}}
+  );
+  assert.equal(harness.cookieGetCalls.length, 1);
+  assert.equal(harness.cookieGetCalls[0].domain, 'mysite.test');
+  assert.equal(Object.hasOwn(harness.cookieGetCalls[0], 'storeId'), false);
+});
+
+test('fetchArticleSource blocks archive.* redirects to non-archive hosts', async () => {
+  const fetched = [];
+  const harness = await createBackgroundHarness({
+    initialLocal: {
+      ext_update_check: Date.now(),
+      safariVersionAttemptAt: Date.now(),
+      safariRulesAttemptAt: Date.now()
+    },
+    fetch: async url => {
+      if (!String(url).startsWith('safari-web-extension://'))
+        fetched.push(url);
+      return {
+        ok: true,
+        text: async () => '<div class="TEXT-BLOCK"><a href="https://evil.example.test/steal">go</a></div>'
+      };
+    }
+  });
+  await harness.sendMessage(
+    {request: 'getExtSrc', data: {url: 'https://archive.is/https://news.example/story', selector_source: '#main'}},
+    {tab: {id: 91}, frameId: 0}
+  );
+  assert.deepEqual(fetched, ['https://archive.is/https://news.example/story']);
 });
