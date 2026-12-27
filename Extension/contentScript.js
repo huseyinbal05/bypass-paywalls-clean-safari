@@ -423,7 +423,7 @@ if (ext_api.runtime && ext_api.storage) {
       if (!(msg_once && (url_old === window.location.href))) {
         msg_once = true;
         url_old = window.location.href;
-        if (Object.keys(bg2csData).filter(x => ![('cs_block', 'cs_clear_lclstrg', 'optin_setcookie')].includes(x)).length)
+        if (Object.keys(bg2csData).filter(x => !['cs_block', 'cs_clear_lclstrg', 'optin_setcookie'].includes(x)).length)
           run_custom(bg2csData, dompurify_loaded);
       }
       run_cs_default(bg2csData);
