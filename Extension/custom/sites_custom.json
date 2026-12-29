@@ -1,6 +1,6 @@
 {
   "###_remove_sites": {
-    "cs_code": "businessinsider.de, economist.com, milesplit.com, postandcourier.com, solicitorsjournal.com, thedailymash.co.uk, vol.at, zerohedge.com, group_au_news_corp, group_eu_historienet, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.9.1",
+    "cs_code": "businessinsider.de, economist.com, milesplit.com, postandcourier.com, solicitorsjournal.com, thedailymash.co.uk, vol.at, zerohedge.com, group_au_news_corp, group_eu_historienet, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.9.2",
     "domain": "###"
   },
   "21news.be": {
@@ -710,7 +710,7 @@
     "block_regex": "\\.tinypass\\.com",
     "cs_code": "[{\"cond\":\"div[rel='advert']\", \"rm_elem\":1}]",
     "domain": "group_uk_dcthomson",
-    "group": "energyvoice.com,pressandjournal.co.uk,sundaypost.com,thecourier.co.uk"
+    "group": "energyvoice.com,pressandjournal.co.uk,thecourier.co.uk"
   },
   "Group_uk_incisive_media": {
     "add_ext_link": "div#d-wrapper|div.article-content",
@@ -792,7 +792,7 @@
   },
   "Hartfordbusiness.com": {
     "allow_cookies": 1,
-    "cs_code": "[{\"cond\":\"div.paywall-container\", \"rm_elem\":1, \"elems\": [{\"cond\":\"div.expandable-paywall-premium-content[style]\", \"rm_attrib\":\"style\"}, {\"cond\":\"div.td-post-content>div>p\", \"rm_elem\":1}]}]",
+    "cs_code": "[{\"cond\":\"div.paywall-container\", \"rm_elem\":1, \"elems\": [{\"cond\":\"div.emx-paywalled-content[style]\", \"rm_attrib\":\"style\"}, {\"cond\":\"div.emx-paywall-teaser\", \"rm_attrib\":\"class\"}]}]",
     "domain": "hartfordbusiness.com"
   },
   "Hbrtaiwan.com": {
@@ -1188,6 +1188,11 @@
     "cs_code": "[{\"cond\":\"p.linear-gradient\", \"rm_attrib\":\"class\"}]",
     "domain": "mining-journal.com",
     "ld_json": "div.subscription-block|div.article-content>p|1"
+  },
+  "Mmegi.bw": {
+    "allow_cookies": 1,
+    "domain": "mmegi.bw",
+    "ld_json": "div.active-account|div.blurred-text"
   },
   "Modernrailways.com": {
     "allow_cookies": 1,

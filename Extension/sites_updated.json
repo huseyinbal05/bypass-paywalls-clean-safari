@@ -1,10 +1,4 @@
 {
-  "CaravanMagazine.in": {
-    "domain": "caravanmagazine.in",
-    "allow_cookies": 1,
-    "useragent": "googlebot",
-    "upd_version": "4.5.1.5"
-  },
   "DPG Media": {
     "domain": "###_nl_dpg_media",
     "group": [
@@ -26,20 +20,34 @@
     "cs_code": "[{\"cond\": \"div.paywall\", \"rm_attrib\":\"class\"}, {\"cond\": \"div.article-container--locked\", \"rm_class\":\"h-[600px]\"}]",
     "upd_version": "4.5.1.6"
   },
+  "India Today": {
+    "domain": "indiatoday.in",
+    "allow_cookies": 1,
+    "block_regex": "\\.ampproject\\.org\\/v0\\/amp-access-.+\\.js",
+    "amp_redirect": "div.paywall",
+    "cs_code": "[{\"hide_elem\": \"div.non-paywall\"}]",
+    "upd_version": "4.5.2.4"
+  },
+  "L'Équipe.fr": {
+    "domain": "lequipe.fr",
+    "allow_cookies": 1,
+    "block_regex": "\\.lequipe\\.fr\\/assets\\/js\\/ArticlePremiumBody-.+\\.js",
+    "cs_dompurify": 1,
+    "upd_version": "4.5.2.4"
+  },
+  "Le Figaro": {
+    "domain": "lefigaro.fr",
+    "allow_cookies": 1,
+    "block_js_inline": "\\.lefigaro\\.fr\\/fig-data\\/",
+    "cs_dompurify": 1,
+    "cs_code": "[{\"cond\": \"aside#fig-premium-paywall\", \"rm_elem\":1}]",
+    "upd_version": "4.5.2.4"
+  },
   "The Atlanta Journal-Constitution": {
     "domain": "ajc.com",
     "allow_cookies": 1,
     "block_regex": "\\.ajc\\.com\\/api\\/tinypass\\.min\\.js",
     "useragent": "facebookbot",
     "upd_version": "4.5.1.8"
-  },
-  "The Economist": {
-    "domain": "economist.com",
-    "allow_cookies": 1,
-    "block_regex": "(\\/zephr\\/feature|\\.economist\\.com\\/(latest\\/wall-ui|script)\\.js)",
-    "add_ext_link": "div#tp-regwall|main p[data-component='paragraph']",
-    "add_ext_link_type": "freedium",
-    "cs_code": "[{\"cond\": \"html,body\", \"set_attrib\":\"style|overflow: visible !important\"}, {\"hide_elem\":\"div[class*='adComponent'],div.ad\"}]",
-    "upd_version": "4.5.1.5"
   }
 }
