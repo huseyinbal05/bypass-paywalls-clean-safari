@@ -174,7 +174,7 @@ if (window.location.href.startsWith('https://codebeautify.org/htmlviewer')) {
           }
           hide = 'div[data-type="_mgwidget"]';
         } else if (matchDomain('sn.at', hostname)) {
-          hide = 'div.adbox';
+          hide = 'div.adbox, div#piano-inline-container-nl';
         } else if (matchDomain('stimme.de', hostname)) {
           hide = 'div.ad-ph';
         } else if (matchDomain('tagesspiegel.de', hostname)) {

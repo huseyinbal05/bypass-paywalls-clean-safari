@@ -1298,7 +1298,7 @@ function getNestedKeys(obj, key) {
   let value = obj;
   for (let i = 0; i < keys.length; i++) {
     value = value[keys[i]];
-    if (value === null)
+    if (value == null)
       break;
   }
   return value;
