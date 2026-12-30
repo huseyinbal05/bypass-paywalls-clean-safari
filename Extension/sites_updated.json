@@ -49,5 +49,15 @@
     "block_regex": "\\.ajc\\.com\\/api\\/tinypass\\.min\\.js",
     "useragent": "facebookbot",
     "upd_version": "4.5.1.8"
+  },
+  "The Stage Media": {
+    "domain": "###_uk_thestage_media",
+    "group": [
+      "thebookseller.com",
+      "thestage.co.uk"
+    ],
+    "allow_cookies": 1,
+    "ld_archive_is": "div#ao-MeteringDNAllow|div[id^='aos-FeatureArticle2Col-'],div[id^='aos-ReviewArticle-']",
+    "upd_version": "4.5.2.5"
   }
 }

@@ -3172,20 +3172,14 @@ var defaultSites = {
     allow_cookies: 1,
     block_regex: /\.wgchrrammzv\.com\/prod\/spokesman\/loader\.min\.js/
   },
-  "The Stage Media (UK)": {
+  "The Stage Media (UK; fetch from archive.is)": {
     domain: "###_uk_thestage_media",
     group: [
       "thebookseller.com",
       "thestage.co.uk"
     ],
     allow_cookies: 1,
-    cs_dompurify: 1,
-    exception: [{
-        domain: "thebookseller.com",
-        allow_cookies: 1,
-        useragent: "googlebot"
-      }
-    ]
+    cs_dompurify: 1
   },
   "The Star.co.ke": {
     domain: "the-star.co.ke",
