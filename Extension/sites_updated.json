@@ -43,6 +43,18 @@
     "cs_code": "[{\"cond\": \"aside#fig-premium-paywall\", \"rm_elem\":1}]",
     "upd_version": "4.5.2.4"
   },
+  "Mediahuis Ireland": {
+    "domain": "###_ie_mediahuis",
+    "group": [
+      "belfasttelegraph.co.uk",
+      "independent.ie"
+    ],
+    "allow_cookies": 1,
+    "cs_block": 1,
+    "add_ext_link": "div#flip-pay:not(:empty)|article section",
+    "add_ext_link_type": "unwall.app",
+    "upd_version": "4.5.2.6"
+  },
   "The Atlanta Journal-Constitution": {
     "domain": "ajc.com",
     "allow_cookies": 1,

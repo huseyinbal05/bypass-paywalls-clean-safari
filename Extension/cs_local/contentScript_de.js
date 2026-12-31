@@ -3,7 +3,7 @@
 var de_funke_medien_domains = ['abendblatt.de', 'braunschweiger-zeitung.de', 'harzkurier.de', 'ikz-online.de', 'morgenpost.de', 'nrz.de', 'otz.de', 'thueringer-allgemeine.de', 'tlz.de', 'waz.de', 'wp.de', 'wr.de'];
 var de_ippen_media_domains = ['fr.de', 'merkur.de', 'ovb-online.de'];
 var de_lv_domains = ['profi.de', 'topagrar.com'];
-var de_madsack_domains = ['haz.de', 'kn-online.de', 'ln-online.de', 'lvz.de', 'maz-online.de', 'neuepresse.de', 'ostsee-zeitung.de', 'rnd.de', 'saechsische.de'];
+var de_madsack_domains = ['haz.de', 'kn-online.de', 'ln-online.de', 'lvz.de', 'maz-online.de', 'neuepresse.de', 'nwzonline.de', 'ostsee-zeitung.de', 'rnd.de', 'saechsische.de'];
 var de_motor_presse_domains = ['aerokurier.de', 'auto-motor-und-sport.de', 'flugrevue.de', 'motorradonline.de', 'womenshealth.de'];
 var de_rp_medien_domains = ['ga.de', 'rp-online.de', 'saarbruecker-zeitung.de', 'volksfreund.de'];
 var de_smn_custom_domains = ['frankenpost.de', 'insuedthueringen.de', 'kurier.de', 'np-coburg.de'];
@@ -553,11 +553,6 @@ else if (matchDomain(['noz.de', 'shz.de'])) {
   let article_sel = 'article';
   getArchive(url, 'div.paywall', '', article_sel);
   let ads = 'div.ad_label';
-  hideDOMStyle(ads);
-}
-
-else if (matchDomain('nwzonline.de')) {
-  let ads = 'div.adslot';
   hideDOMStyle(ads);
 }
 

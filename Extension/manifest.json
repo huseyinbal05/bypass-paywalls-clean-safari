@@ -702,7 +702,6 @@
     "*://*.sky.it/*",
     "*://*.slate.com/*",
     "*://*.slideshare.net/*",
-    "*://*.sloanreview.mit.edu/*",
     "*://*.smartcompany.com.au/*",
     "*://*.smh.com.au/*",
     "*://*.sofrep.com/*",
@@ -959,5 +958,5 @@
     "*://codebeautify.org/*",
     "*://gitflic.ru/*"
   ],
-  "version": "4.5.2.5"
+  "version": "4.5.2.6"
 }

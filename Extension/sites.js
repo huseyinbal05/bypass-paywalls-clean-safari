@@ -1924,6 +1924,7 @@ var defaultSites = {
       "lvz.de",
       "maz-online.de",
       "neuepresse.de",
+      "nwzonline.de",
       "ostsee-zeitung.de",
       "rnd.de",
       "saechsische.de"
@@ -1992,14 +1993,13 @@ var defaultSites = {
     remove_cookies_select_drop: ["mh_pw_se"],
     cs_dompurify: 1
   },
-  "Mediahuis Ireland (fetch from archive.is)": {
+  "Mediahuis Ireland": {
     domain: "###_ie_mediahuis",
     group: [
       "belfasttelegraph.co.uk",
       "independent.ie"
     ],
-    allow_cookies: 1,
-    cs_dompurify: 1
+    allow_cookies: 1
   },
   "MediaNews Group (opt-in to custom sites for unlisted)": {
     domain: "###_usa_mng",
@@ -2048,11 +2048,6 @@ var defaultSites = {
     domain: "milenio.com",
     allow_cookies: 1,
     block_regex: /\.tinypass\.com\//
-  },
-  "MIT Sloan Management Review": {
-    domain: "sloanreview.mit.edu",
-    allow_cookies: 1,
-    block_regex: /(\.tinypass\.com\/|\/sloanreview\.mit\.edu\/.+\/welcome-ad\.js)/
   },
   "MIT Technology Review": {
     domain: "technologyreview.com",
@@ -2213,11 +2208,6 @@ var defaultSites = {
     allow_cookies: 1,
     block_regex: /\.piano\.io\//,
     cs_dompurify: 1
-  },
-  "Nordwest Zeitung": {
-    domain: "nwzonline.de",
-    allow_cookies: 1,
-    block_regex: /\.piano\.io\//
   },
   "NOZ/MHN Mediengruppe (fetch from archive.is)": {
     domain: "###_de_noz_mhn",
@@ -3777,6 +3767,6 @@ var nofix_sites_obj = {
   'uk': ['africa-confidential.com', 'bmj.com', 'brill.com', 'counterpress.media', 'examtopics.com', 'history.org.uk', 'hsj.co.uk', 'janes.com', 'law360.co.uk', 'lexisnexis.co.uk', 'lloydslist.com', 'mailplus.co.uk', 'newleftreview.org', 'oup.com', 'racingpost.com', 'solicitorsjournal.com', 'tandfonline.com', 'taxation.co.uk', 'thecatholicherald.com', 'thetimes.com', 'tribunemag.co.uk', 'which.co.uk'],
   'usa': ['americanscientist.org', 'arkansasonline.com', 'aviationweek.com', 'barrons.com', 'bgov.com', 'bigthink.com', 'bloomberglaw.com', 'bloombergtax.com', 'bnef.com', 'breakingviews.com', 'breitbart.com', 'catalyst-journal.com', 'chegg.com', 'consumerreports.org', 'cookpolitical.com', 'costar.com', 'coursehero.com', 'crunchbase.com', 'dailywire.com', 'eenews.net', 'eliteprospects.com', 'gameinformer.com', 'geopoliticalfutures.com', 'hedgehogreview.com', 'ifre.com', 'investing.com', 'jacobin.com', 'jazziz.com', 'law360.com', 'libertiesjournal.com', 'milesplit.com', 'mlex.com', 'mnimarkets.com', 'moodys.com', 'morningstar.com', 'motorsport.com', 'nationaljournal.com', 'nejm.org', 'newsmax.com', 'newspapers.com', 'nplusonemag.com', 'on3.com', 'patreon.com', 'penews.com', 'pff.com', 'piratewires.com', 'playboy.com', 'politicopro.com', 'pressreader.com', 'reason.com', 'rtings.com', 'sciencedirect.com', 'seekingalpha.com', 'spacenews.com', 'springer.com', 'statista.com', 'streetinsider.com', 'studocu.com', 'substack.com', 'tabletmag.com', 'taxjournal.com', 'theinformation.com', 'thelancet.com', 'theparisreview.org', 'tipranks.com', 'tradingview.com', 'valueresearchonline.com', 'van-magazine.com', 'worldpoliticsreview.com'],
   'za': ['businesslive.co.za', 'dailydispatch.co.za', 'news24.com', 'theherald.co.za'],
-  'com_other': ['bloombergadria.com', 'cambiocolombia.com', 'elnuevodia.com', 'euobserver.com', 'euractiv.com', 'finance.si', 'gazeteoksijen.com', 'hbrarabic.com', 'hln.be', 'ideas.tikvah.org', 'iltalehti.fi', 'inkl.com', 'lorientlejour.com', 'nexos.com.mx', 'ngalarabiya.com', 'pagina12.com.ar', 'sifted.eu']
+  'com_other': ['bloombergadria.com', 'cambiocolombia.com', 'elnuevodia.com', 'euobserver.com', 'euractiv.com', 'finance.si', 'gazeteoksijen.com', 'hbrarabic.com', 'hln.be', 'ideas.tikvah.org', 'iltalehti.fi', 'inkl.com', 'lorientlejour.com', 'nexos.com.mx', 'ngalarabiya.com', 'pagina12.com.ar', 'sifted.eu', 'sme.sk']
 };
 var nofix_sites = Object.values(nofix_sites_obj).flat().concat(custom_flex_nofix_domains);
