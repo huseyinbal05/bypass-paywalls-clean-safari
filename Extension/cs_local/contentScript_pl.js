@@ -180,11 +180,95 @@ else
 var pl_ringier_domains = ['auto-swiat.pl', 'businessinsider.com.pl', 'forbes.pl', 'komputerswiat.pl', 'newsweek.pl', 'onet.pl'];
 
 if (matchDomain('oko.press')) {
-  let hidden_images = document.querySelectorAll('div.image-container > span > img[src^="data:image/"]');
-  for (let img of hidden_images) {
-    let noscript_img = img.parentNode.querySelector('noscript');
-    if (noscript_img && noscript_img.innerText.includes('src="'))
-      img.src = noscript_img.innerText.split('src="')[1].split('"')[0];
+  let paywall = document.querySelector('div#donation-module');
+  if (paywall && dompurify_loaded) {
+    removeDOMElement(paywall);
+    let intro_pars = document.querySelectorAll('div.column > p.typography__paragraph');
+    if (intro_pars.length) {
+      let par_last = intro_pars[intro_pars.length - 1];
+      let par_class = par_last.className;
+      let article = par_last.parentNode;
+      let json_script = document.querySelector('script#__NEXT_DATA__');
+      if (json_script) {
+        try {
+          let json = JSON.parse(json_script.text);
+          let url_next = getNestedKeys(json, 'query.slug') || '##';
+          if (url_next && !window.location.pathname.includes(url_next))
+            refreshCurrentTab();
+          let state = getNestedKeys(json, 'props.pageProps.apolloState');
+          if (state && state.ROOT_QUERY) {
+            let root_query = state.ROOT_QUERY;
+            let content_key;
+            for (let key in root_query) {
+              if (key.startsWith('content(')) {
+                content_key = getNestedKeys(root_query[key], '0.__ref');
+                break;
+              }
+            }
+            if (content_key && state[content_key] && state[content_key].content) {
+              let parser = new DOMParser();
+              let json_content = state[content_key].content;
+              let entity_map = json_content.entityMap;
+              let blocks = json_content.blocks.filter(x => x.text);
+              let block_nr = 0;
+              for (let elem of blocks) {
+                if (block_nr >= intro_pars.length) {
+                  let par = document.createElement('p');
+                  par.className = par_class;
+                  if (elem.inlineStyleRanges.length) {
+                    let style = '';
+                    for (let inline of elem.inlineStyleRanges) {
+                      if (inline.style === 'BOLD')
+                        style += 'font-weight: bold;';
+                      else if (inline.style === 'ITALIC')
+                        style += 'font-style: italic;';
+                      else
+                        console.log(elem);
+                    }
+                    if (style)
+                      par.style = style;
+                  }
+                  if (elem.type === 'blockquote')
+                    par.style = 'font-weight: bold; font-style: italic;';
+                  if (entity_map && elem.entityRanges.length && elem.text.trim()) {
+                    let repl_arr = [];
+                    for (let ent of elem.entityRanges) {
+                      if (entity_map[ent.key]) {
+                        if (ent.length && ent.offset) {
+                          let ent_text = elem.text.substring(ent.offset, ent.offset + ent.length);
+                          repl_arr.push({str: ent_text, ent_key: ent.key});
+                        }
+                      }
+                    }
+                    for (let item of repl_arr) {
+                      let entity = entity_map[item.ent_key];
+                      if (entity) {
+                        if (entity.type === 'LINK' && entity.data) {
+                          let data_url = entity.data.url || (entity.data.slug ? 'https://oko.press/' + entity.data.slug : '');
+                          if (data_url) {
+                            let ent_new = '<a href="' + data_url + '" style="text-decoration: underline;" target="' + (!data_url.startsWith('https://oko.press/') ? '_blank' : '_self') + '">' + item.str + '<\a>';
+                            elem.text = elem.text.replace(item.str, ent_new);
+                          }
+                        } else
+                          console.log(entity);
+                      }
+                    }
+                    let doc = parser.parseFromString('<span>' + DOMPurify.sanitize(elem.text) + '</span>', 'text/html');
+                    let span = doc.querySelector('span');
+                    par.appendChild(span);
+                  } else
+                    par.innerText = elem.text;
+                  article.appendChild(par);
+                }
+                block_nr++;
+              }
+            }
+          }
+        } catch (err) {
+          console.log(err);
+        }
+      }
+    }
   }
 }
 

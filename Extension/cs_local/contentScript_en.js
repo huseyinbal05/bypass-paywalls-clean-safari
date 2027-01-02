@@ -2715,7 +2715,7 @@ else if (matchDomain('financialexpress.com')) {
   if (paywall)
     paywall.classList.remove('paywall');
   let register = 'div.pcl-wrap';
-  let ads_selector = window.location.pathname.endsWith('/lite/') ? '.ad-bg-container' : 'div[class*="-ads-blocks-ad-unit"]';
+  let ads_selector = window.location.pathname.endsWith('/lite/') ? '.ad-bg-container' : 'div[class*="-ads-blocks-ad-unit"], div[class^="adcode-"], div.ie-mobile-ad-carousel';
   hideDOMStyle(register + ', ' + ads_selector);
 }
 
@@ -3328,6 +3328,21 @@ else if (matchDomain('livemint.com')) {
     let ads = '[class^="ad"], [id^="ad"], #subscribeAd, .taboolaHeight';
     hideDOMStyle(ads);
   }
+}
+
+else if (matchDomain('loksatta.com')) {
+  if (!window.location.pathname.endsWith('/lite/')) {
+    let paywall = document.querySelector('div#pcl-rest-content');
+    if (paywall) {
+      paywall.removeAttribute('id');
+      paywall.removeAttribute('class');
+      paywall.removeAttribute('style');
+    }
+  } else {
+    amp_unhide_access_hide();
+  }
+  let ads = 'div[class*="adcode"], div[id^="registerbox"]';
+  hideDOMStyle(ads);
 }
 
 else if (matchDomain('magazine.atavist.com')) {

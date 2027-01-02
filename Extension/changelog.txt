@@ -4,9 +4,12 @@ Updates (install zip/crx-file): https://gitflic.ru/project/magnolia1234/bpc_uplo
 
 Post-release
 Add Historia.fr
+Add Loksatta (IN)
+Add Society.fr
 Remove Flair.nl (no paywall)
 Remove Libelle.nl & Margriet.nl (DPG Media)
 Remove MIT Sloan Management Review (no paywall)
+Fix Atlantico.fr (xhr)
 Fix Automobilwoche.de (ld_json_fusion)
 Fix Bloomberg (article-url)
 Fix Handelsblatt (audio-tts)
@@ -16,6 +19,7 @@ Fix Lequipe.fr (chrono/directs-filter)
 Fix LesEchos.fr (investir)
 Fix Mediahuis Ireland (external link)
 Fix Nordwest Zeitung (Madsack)
+Fix OKO.press (ld_json_next)
 Fix The Bookseller (fetch from archive.is)
 Fix The Economist (podcast)
 Fix The Globe and Mail (audio-tts)

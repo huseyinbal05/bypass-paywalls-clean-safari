@@ -490,6 +490,7 @@
     "*://*.lne.es/*",
     "*://*.loebclassics.com/*",
     "*://*.loeildelaphotographie.com/*",
+    "*://*.loksatta.com/*",
     "*://*.lopinion.fr/*",
     "*://*.losandes.com.ar/*",
     "*://*.lrb.co.uk/*",
@@ -704,6 +705,7 @@
     "*://*.slideshare.net/*",
     "*://*.smartcompany.com.au/*",
     "*://*.smh.com.au/*",
+    "*://*.society.fr/*",
     "*://*.sofrep.com/*",
     "*://*.sourcingjournal.com/*",
     "*://*.spectator.com.au/*",
@@ -958,5 +960,5 @@
     "*://codebeautify.org/*",
     "*://gitflic.ru/*"
   ],
-  "version": "4.5.2.6"
+  "version": "4.5.2.7"
 }

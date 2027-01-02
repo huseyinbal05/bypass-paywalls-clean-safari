@@ -1,6 +1,6 @@
 {
   "###_remove_sites": {
-    "cs_code": "businessinsider.de, economist.com, milesplit.com, postandcourier.com, solicitorsjournal.com, thedailymash.co.uk, vol.at, zerohedge.com, group_au_news_corp, group_eu_historienet, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.9.3",
+    "cs_code": "businessinsider.de, economist.com, loksatta.com, milesplit.com, postandcourier.com, solicitorsjournal.com, thedailymash.co.uk, vol.at, zerohedge.com, group_au_news_corp, group_eu_historienet, group_fr_gothamcity, ###_au_news_corp, ###_au_news_corp_c, ###_custom_4.4.9.4",
     "domain": "###"
   },
   "21news.be": {
@@ -1090,13 +1090,6 @@
     "allow_cookies": 1,
     "block_regex": "\\.piano\\.io\\/xbuilder\\/experience\\/execute",
     "domain": "lkz.de"
-  },
-  "Loksatta.com": {
-    "allow_cookies": 1,
-    "amp_unhide": 1,
-    "block_regex": "(\\.indianexpress\\.com\\/.+\\/metering\\.min\\.js|\\.ampproject\\.org\\/v0\\/amp-access-.+\\.js)",
-    "cs_code": "[{\"cond\":\"div.paywall\", \"rm_attrib\":\"class|style\"}, {\"hide_elem\":\"div[class*='adcode'],div[id^='registerbox']\"}]",
-    "domain": "loksatta.com"
   },
   "Luatkhoa.net": {
     "allow_cookies": 1,

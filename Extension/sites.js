@@ -157,7 +157,7 @@ var defaultSites = {
   "Atlantico.fr": {
     domain: "atlantico.fr",
     allow_cookies: 1,
-    block_regex: /\.tonos\.gjirafa\.tech\/init\/access/
+    block_regex: /\.tonos\.gjirafa\.tech\//
   },
   "Australia News Corp": {
     domain: "###_au_news_corp",
@@ -1900,6 +1900,11 @@ var defaultSites = {
     domain: "loebclassics.com",
     remove_cookies_select_drop: ["hupLclFreeReadsCookie"]
   },
+  "Loksatta (IN)": {
+    domain: "loksatta.com",
+    allow_cookies: 1,
+    block_regex: /(\.indianexpress\.com\/.+\/metering\.min\.js|\.ampproject\.org\/v0\/amp-access-.+\.js)/
+  },
   "London Review of Books": {
     domain: "lrb.co.uk",
     allow_cookies: 1,
@@ -2257,7 +2262,7 @@ var defaultSites = {
   "OKO.press (PL)": {
     domain: "oko.press",
     allow_cookies: 1,
-    block_regex: /\/oko\.press\/_next\/static\/chunks\/pages\/%5Bslug.+\.js/
+    cs_dompurify: 1
   },
   "Ouest-France.fr (not subdomains)": {
     domain: "ouest-france.fr",
@@ -2622,6 +2627,11 @@ var defaultSites = {
     domain: "slideshare.net",
     allow_cookies: 1,
     cs_clear_lclstrg: 1
+  },
+  "Society.fr": {
+    domain: "society.fr",
+    allow_cookies: 1,
+    cs_dompurify: 1
   },
   "SOFREP": {
     domain: "sofrep.com"

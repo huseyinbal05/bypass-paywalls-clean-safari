@@ -1,4 +1,10 @@
 {
+  "Atlantico.fr": {
+    "domain": "atlantico.fr",
+    "allow_cookies": 1,
+    "block_regex": "\\.tonos\\.gjirafa\\.tech",
+    "upd_version": "4.5.2.7"
+  },
   "DPG Media": {
     "domain": "###_nl_dpg_media",
     "group": [
@@ -11,14 +17,6 @@
     "allow_cookies": 1,
     "block_regex": "temptation\\.{domain}\\/temptation\\.js",
     "upd_version": "4.5.2.3"
-  },
-  "Inc.com": {
-    "domain": "inc.com",
-    "allow_cookies": 1,
-    "block_regex": "\\/olytics\\.omeda\\.com",
-    "cs_block": 1,
-    "cs_code": "[{\"cond\": \"div.paywall\", \"rm_attrib\":\"class\"}, {\"cond\": \"div.article-container--locked\", \"rm_class\":\"h-[600px]\"}]",
-    "upd_version": "4.5.1.6"
   },
   "India Today": {
     "domain": "indiatoday.in",
@@ -43,6 +41,14 @@
     "cs_code": "[{\"cond\": \"aside#fig-premium-paywall\", \"rm_elem\":1}]",
     "upd_version": "4.5.2.4"
   },
+  "Loksatta": {
+    "domain": "loksatta.com",
+    "allow_cookies": 1,
+    "amp_unhide": 1,
+    "block_regex": "(\\.indianexpress\\.com\\/.+\\/metering\\.min\\.js|\\.ampproject\\.org\\/v0\\/amp-access-.+\\.js)",
+    "cs_code": "[{\"cond\":\"div#pcl-rest-content\", \"rm_attrib\":\"id|class|style\"}, {\"hide_elem\":\"div[class*='adcode'],div[id^='registerbox']\"}]",
+    "upd_version": "4.5.2.7"
+  },
   "Mediahuis Ireland": {
     "domain": "###_ie_mediahuis",
     "group": [
@@ -54,13 +60,6 @@
     "add_ext_link": "div#flip-pay:not(:empty)|article section",
     "add_ext_link_type": "unwall.app",
     "upd_version": "4.5.2.6"
-  },
-  "The Atlanta Journal-Constitution": {
-    "domain": "ajc.com",
-    "allow_cookies": 1,
-    "block_regex": "\\.ajc\\.com\\/api\\/tinypass\\.min\\.js",
-    "useragent": "facebookbot",
-    "upd_version": "4.5.1.8"
   },
   "The Stage Media": {
     "domain": "###_uk_thestage_media",

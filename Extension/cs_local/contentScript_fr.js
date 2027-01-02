@@ -355,7 +355,7 @@ else if (matchDomain(['arcinfo.ch', 'lacote.ch', 'lenordvaudois.ch', 'lenouvelli
 }
 
 else if (matchDomain('atlantico.fr')) {
-  let ads = 'div#pv_atf, div#infeed';
+  let ads = 'div.ad-slot-outer';
   hideDOMStyle(ads);
 }
 
@@ -1762,6 +1762,15 @@ else if (matchDomain('sciencesetavenir.fr')) {
     let amorce = 'div.amorce.manual';
     let ads = 'div[class*="pub-container"], div.banner';
     hideDOMStyle(amorce + ', ' + ads);
+  }
+}
+
+else if (matchDomain('society.fr')) {
+  let article_id_dom = document.querySelector('head > meta[name="post_id"][content]');
+  if (article_id_dom) {
+    let article_id = article_id_dom.content;
+    if (article_id)
+      getJsonUrl('div#cible-paywall', '', 'div.paywalled', {art_append: 1}, article_id);
   }
 }
 
